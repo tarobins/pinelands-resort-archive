@@ -1,0 +1,1848 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+import { Water } from "three/addons/objects/Water.js";
+
+const canvas = document.getElementById("pinelands3dCanvas");
+const stage = document.getElementById("model3dStage");
+const selectionBox = document.getElementById("model3dSelection");
+const exportBtn = document.getElementById("exportGlbBtn");
+
+if (canvas && stage) {
+  const scene = new THREE.Scene();
+
+  const camera = new THREE.PerspectiveCamera(
+    42,
+    stage.clientWidth / stage.clientHeight,
+    0.5,
+    1200
+  );
+  camera.position.set(-22, 30, 68);
+
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    powerPreference: "high-performance",
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(stage.clientWidth, stage.clientHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.95;
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.055;
+  controls.maxPolarAngle = Math.PI / 2 - 0.025;
+  controls.minDistance = 8;
+  controls.maxDistance = 175;
+  controls.target.set(6, 3.2, -5);
+
+  const maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+  // --- Deterministic PRNG for clean, repeatable Muskoka terrain & forest ---
+  let seedVal = 421902;
+  function rand() {
+    seedVal = (seedVal * 1664525 + 1013904223) % 4294967296;
+    return seedVal / 4294967296;
+  }
+
+  // --- Procedural High-Res PBR Textures ---
+  function makeCanvasTexture(size, drawFn, repeatX = 1, repeatY = 1, isColor = true) {
+    const c = document.createElement("canvas");
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext("2d");
+    drawFn(ctx, size);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+    tex.anisotropy = maxAniso;
+    if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  function makeWaterNormalTexture(size = 256) {
+    const c = document.createElement("canvas");
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext("2d");
+    const img = ctx.createImageData(size, size);
+    const d = img.data;
+    const TAU = Math.PI * 2;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const u = (x / size) * TAU;
+        const v = (y / size) * TAU;
+        const dx =
+          Math.cos(u * 3 + v * 2) * 0.34 +
+          Math.cos(u * 7 - v * 5) * 0.24 +
+          Math.cos(u * 13 + v * 11) * 0.14 +
+          Math.cos(u * 23 - v * 17) * 0.07;
+        const dy =
+          Math.sin(v * 3 - u * 2) * 0.34 +
+          Math.sin(v * 6 + u * 5) * 0.24 +
+          Math.sin(v * 14 - u * 9) * 0.14 +
+          Math.sin(v * 21 + u * 15) * 0.07;
+        const nx = Math.max(0, Math.min(255, Math.floor((dx * 0.5 + 0.5) * 255)));
+        const ny = Math.max(0, Math.min(255, Math.floor((dy * 0.5 + 0.5) * 255)));
+        const idx = (y * size + x) * 4;
+        d[idx] = nx;
+        d[idx + 1] = ny;
+        d[idx + 2] = 248;
+        d[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+  }
+
+  // --- Photo-UV Cropping Helpers (Exact Panel & Seamless Surface Crops) ---
+  function loadPhotoCrop(src, sx, sy, sw, sh, onReady, { seamless = false, repeatX = 1, repeatY = 1, outW = 512, outH = 512 } = {}) {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = outW;
+      c.height = outH;
+      const ctx = c.getContext("2d");
+      const rx = img.width * sx;
+      const ry = img.height * sy;
+      const rw = img.width * sw;
+      const rh = img.height * sh;
+
+      if (seamless) {
+        // 2x2 mirrored tile eliminates all visible seams on repeating grass/sand/clapboard/shingles
+        const hw = outW / 2;
+        const hh = outH / 2;
+        ctx.drawImage(img, rx, ry, rw, rh, 0, 0, hw, hh);
+        ctx.save();
+        ctx.translate(outW, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(img, rx, ry, rw, rh, 0, 0, hw, hh);
+        ctx.restore();
+        ctx.save();
+        ctx.translate(0, outH);
+        ctx.scale(1, -1);
+        ctx.drawImage(img, rx, ry, rw, rh, 0, 0, hw, hh);
+        ctx.restore();
+        ctx.save();
+        ctx.translate(outW, outH);
+        ctx.scale(-1, -1);
+        ctx.drawImage(img, rx, ry, rw, rh, 0, 0, hw, hh);
+        ctx.restore();
+      } else {
+        ctx.drawImage(img, rx, ry, rw, rh, 0, 0, outW, outH);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = maxAniso;
+      if (repeatX > 1 || repeatY > 1 || seamless) {
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(repeatX, repeatY);
+      } else {
+        tex.wrapS = THREE.ClampToEdgeWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+      }
+      onReady(tex);
+    };
+    img.src = src;
+  }
+
+  // Painted Summer Sky Dome with Muskoka clouds (gives vibrant blue sky & water reflections!)
+  function makeSkyTexture(mode = "day") {
+    const c = document.createElement("canvas");
+    c.width = 1024;
+    c.height = 512;
+    const ctx = c.getContext("2d");
+    const grad = ctx.createLinearGradient(0, 0, 0, 512);
+    if (mode === "day") {
+      grad.addColorStop(0.0, "#1c548c");
+      grad.addColorStop(0.32, "#4689c4");
+      grad.addColorStop(0.5, "#a9d0e8");
+      grad.addColorStop(0.55, "#d8eaf2");
+      grad.addColorStop(1.0, "#244732");
+    } else if (mode === "sunset") {
+      grad.addColorStop(0.0, "#2c3d66");
+      grad.addColorStop(0.28, "#8c5b6e");
+      grad.addColorStop(0.47, "#e88b55");
+      grad.addColorStop(0.54, "#f7c483");
+      grad.addColorStop(1.0, "#29221d");
+    } else {
+      grad.addColorStop(0.0, "#091321");
+      grad.addColorStop(0.35, "#172d47");
+      grad.addColorStop(0.5, "#325173");
+      grad.addColorStop(0.56, "#1f3247");
+      grad.addColorStop(1.0, "#0c1410");
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 1024, 512);
+
+    // Soft wispy clouds in upper hemisphere
+    if (mode !== "twilight") {
+      for (let i = 0; i < 42; i++) {
+        const cx = ((i * 197) % 980) + 20;
+        const cy = 95 + ((i * 67) % 120);
+        const rx = 45 + (i % 5) * 24;
+        const ry = 10 + (i % 3) * 6;
+        const cg = ctx.createRadialGradient(cx, cy, 2, cx, cy, rx);
+        const col = mode === "day" ? "255,255,255" : "255,210,165";
+        cg.addColorStop(0, `rgba(${col},0.42)`);
+        cg.addColorStop(1, `rgba(${col},0)`);
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    return tex;
+  }
+
+  const texClapboard = makeCanvasTexture(
+    512,
+    (ctx, s) => {
+      ctx.fillStyle = "#f2efe6";
+      ctx.fillRect(0, 0, s, s);
+      for (let y = 0; y < s; y += 16) {
+        ctx.fillStyle = "rgba(165,158,145,0.45)";
+        ctx.fillRect(0, y + 13, s, 3);
+        ctx.fillStyle = "rgba(255,255,255,0.75)";
+        ctx.fillRect(0, y, s, 2);
+      }
+    },
+    4,
+    3
+  );
+
+  const texShingles = makeCanvasTexture(
+    512,
+    (ctx, s) => {
+      ctx.fillStyle = "#7e2d1e";
+      ctx.fillRect(0, 0, s, s);
+      for (let row = 0; row < 32; row++) {
+        const y = row * 16;
+        const offset = (row % 2) * 16;
+        for (let x = -16; x < s; x += 32) {
+          const shade = 114 + ((row * 17 + x * 7) % 28) - 14;
+          ctx.fillStyle = `rgb(${shade}, ${Math.floor(shade * 0.36)}, ${Math.floor(shade * 0.24)})`;
+          ctx.fillRect(x + offset, y, 30, 14);
+        }
+      }
+    },
+    6,
+    4
+  );
+
+  const texCedar = makeCanvasTexture(
+    512,
+    (ctx, s) => {
+      ctx.fillStyle = "#75452a";
+      ctx.fillRect(0, 0, s, s);
+      for (let x = 0; x < s; x += 24) {
+        const v = 102 + ((x * 11) % 24);
+        ctx.fillStyle = `rgb(${v}, ${Math.floor(v * 0.56)}, ${Math.floor(v * 0.34)})`;
+        ctx.fillRect(x, 0, 22, s);
+        ctx.fillStyle = "rgba(35,16,6,0.45)";
+        ctx.fillRect(x + 22, 0, 2, s);
+      }
+    },
+    4,
+    1
+  );
+
+  const texGrass = makeCanvasTexture(
+    512,
+    (ctx, s) => {
+      ctx.fillStyle = "#466e34";
+      ctx.fillRect(0, 0, s, s);
+      for (let i = 0; i < 24000; i++) {
+        const px = rand() * s;
+        const py = rand() * s;
+        const r = rand();
+        ctx.fillStyle =
+          r < 0.33
+            ? "rgba(92,132,62,0.38)"
+            : r < 0.66
+              ? "rgba(54,88,38,0.36)"
+              : "rgba(34,58,26,0.32)";
+        ctx.fillRect(px, py, 2.5, 2.5);
+      }
+    },
+    36,
+    28
+  );
+
+  const texSand = makeCanvasTexture(
+    512,
+    (ctx, s) => {
+      ctx.fillStyle = "#cbb78e";
+      ctx.fillRect(0, 0, s, s);
+      for (let i = 0; i < 12000; i++) {
+        const px = rand() * s;
+        const py = rand() * s;
+        ctx.fillStyle = rand() > 0.5 ? "rgba(232,216,184,0.35)" : "rgba(148,128,95,0.32)";
+        ctx.fillRect(px, py, 2, 2);
+      }
+    },
+    22,
+    4
+  );
+
+  const texGranite = makeCanvasTexture(
+    256,
+    (ctx, s) => {
+      ctx.fillStyle = "#76716c";
+      ctx.fillRect(0, 0, s, s);
+      for (let i = 0; i < 4000; i++) {
+        const px = rand() * s;
+        const py = rand() * s;
+        ctx.fillStyle = rand() > 0.7 ? "rgba(165,134,122,0.45)" : "rgba(48,48,52,0.4)";
+        ctx.fillRect(px, py, 3, 3);
+      }
+    },
+    2,
+    2
+  );
+
+  // Crisp realistic sash-window texture (dark interior + subtle curtains + white window panes)
+  const texWindow = makeCanvasTexture(
+    128,
+    (ctx, s) => {
+      ctx.fillStyle = "#182730";
+      ctx.fillRect(0, 0, s, s);
+      // Subtle warm interior reflection & drapes on left/right edges
+      const g = ctx.createLinearGradient(0, 0, 0, s);
+      g.addColorStop(0, "#1c313d");
+      g.addColorStop(1, "#0f1b22");
+      ctx.fillStyle = g;
+      ctx.fillRect(8, 8, s - 16, s - 16);
+      ctx.fillStyle = "rgba(225,218,200,0.22)";
+      ctx.fillRect(10, 10, 18, s - 20);
+      ctx.fillRect(s - 28, 10, 18, s - 20);
+      // White wooden muntins / sash bars
+      ctx.strokeStyle = "#f2efe6";
+      ctx.lineWidth = 8;
+      ctx.strokeRect(4, 4, s - 8, s - 8);
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(s / 2, 4);
+      ctx.lineTo(s / 2, s - 4);
+      ctx.moveTo(4, s / 2);
+      ctx.lineTo(s - 4, s / 2);
+      ctx.stroke();
+    },
+    1,
+    1
+  );
+
+  // Alpha-tested foliage card texture for organic Muskoka pine & maple canopies
+  const texFoliageAlpha = makeCanvasTexture(
+    256,
+    (ctx, s) => {
+      ctx.clearRect(0, 0, s, s);
+      for (let i = 0; i < 240; i++) {
+        const angle = rand() * Math.PI * 2;
+        const dist = Math.pow(rand(), 0.65) * (s * 0.42);
+        const x = s / 2 + Math.cos(angle) * dist;
+        const y = s / 2 + Math.sin(angle) * dist;
+        const r = 10 + rand() * 18;
+        ctx.fillStyle = `rgb(${28 + Math.floor(rand() * 26)}, ${65 + Math.floor(rand() * 44)}, ${32 + Math.floor(rand() * 24)})`;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    },
+    1,
+    1
+  );
+
+  // --- Lighting, Sky & Fog ---
+  const hemiLight = new THREE.HemisphereLight(0xcbe6ff, 0x354a2c, 0.85);
+  scene.add(hemiLight);
+
+  const sunLight = new THREE.DirectionalLight(0xfff4df, 2.35);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.bias = -0.0004;
+  sunLight.shadow.camera.near = 10;
+  sunLight.shadow.camera.far = 260;
+  const d = 95;
+  sunLight.shadow.camera.left = -d;
+  sunLight.shadow.camera.right = d;
+  sunLight.shadow.camera.top = d;
+  sunLight.shadow.camera.bottom = -d;
+  scene.add(sunLight);
+
+  const sunVec = new THREE.Vector3();
+
+  // --- Lake Joseph Water (Translucent Muskoka Tannin-Blue with Shallow Golden Shoals) ---
+  const waterGeo = new THREE.PlaneGeometry(600, 420);
+  const water = new Water(waterGeo, {
+    textureWidth: 512,
+    textureHeight: 512,
+    waterNormals: makeWaterNormalTexture(256),
+    sunDirection: new THREE.Vector3(0.4, 0.75, 0.4),
+    sunColor: 0xfff4d6,
+    waterColor: 0x082330,
+    distortionScale: 1.35,
+    alpha: 0.74,
+    fog: true,
+  });
+  water.material.transparent = true;
+  water.rotation.x = -Math.PI / 2;
+  water.position.set(0, -0.35, 160);
+  scene.add(water);
+
+  // Root group for GLTF export
+  const resortRoot = new THREE.Group();
+  resortRoot.name = "PinelandsResortGrounds";
+  scene.add(resortRoot);
+
+  const inspectables = [];
+  const glowingWindows = [];
+
+  function tagInspectable(obj, title, desc) {
+    obj.traverse((child) => {
+      if (child.isMesh) {
+        child.userData.title = title;
+        child.userData.desc = desc;
+        inspectables.push(child);
+      }
+    });
+  }
+
+  // Materials
+  const matGrass = new THREE.MeshStandardMaterial({
+    map: texGrass,
+    roughness: 0.94,
+    vertexColors: true,
+  });
+  const matSand = new THREE.MeshStandardMaterial({ map: texSand, roughness: 0.92 });
+  const matPath = new THREE.MeshStandardMaterial({ color: 0xbfb39e, roughness: 0.96 });
+  const matWhiteWall = new THREE.MeshStandardMaterial({
+    map: texClapboard,
+    bumpMap: texClapboard,
+    bumpScale: 0.05,
+    roughness: 0.68,
+  });
+  const matTrim = new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: 0.62 });
+  const matDarkSkirt = new THREE.MeshStandardMaterial({ color: 0x223029, roughness: 0.85 });
+  const matRedRoof = new THREE.MeshStandardMaterial({
+    map: texShingles,
+    bumpMap: texShingles,
+    bumpScale: 0.07,
+    roughness: 0.76,
+  });
+  const matCedar = new THREE.MeshStandardMaterial({
+    map: texCedar,
+    bumpMap: texCedar,
+    bumpScale: 0.05,
+    roughness: 0.82,
+  });
+  const matDarkTimber = new THREE.MeshStandardMaterial({ color: 0x3f2c20, roughness: 0.86 });
+  const matDarkRoof = new THREE.MeshStandardMaterial({ color: 0x2a332e, roughness: 0.84 });
+  const matDeck = new THREE.MeshStandardMaterial({ color: 0x9b7c56, roughness: 0.85 });
+  const matGranite = new THREE.MeshStandardMaterial({ map: texGranite, roughness: 0.88 });
+  const matYellow = new THREE.MeshStandardMaterial({ color: 0xe3b33b, roughness: 0.45 });
+  const matBrick = new THREE.MeshStandardMaterial({ color: 0x7d3a2c, roughness: 0.88 });
+  const matPoolWater = new THREE.MeshStandardMaterial({
+    color: 0x2bb6db,
+    roughness: 0.08,
+    metalness: 0.18,
+  });
+  const matBelmontFacade = matCedar;
+  const matHillsideFacade = matDarkTimber;
+  const matBoathouseFacade = matDarkTimber;
+  const matVerandaPhoto = matWhiteWall;
+  const matLodgeClapboardPhoto = matWhiteWall;
+  const matWindow = new THREE.MeshStandardMaterial({
+    map: texWindow,
+    roughness: 0.1,
+    metalness: 0.55,
+    emissive: new THREE.Color(0xffb558),
+    emissiveIntensity: 0,
+  });
+  glowingWindows.push(matWindow);
+
+  // Sample clean pool water & golden Cox Bay sand directly from archive photos
+  loadPhotoCrop(
+    "images/pinelands-postcard-collage.jpg",
+    0.53,
+    0.26,
+    0.12,
+    0.10,
+    (tex) => {
+      matPoolWater.map = tex;
+      matPoolWater.needsUpdate = true;
+    },
+    { seamless: true, repeatX: 2, repeatY: 2 }
+  );
+
+  // =========================================================================
+  // SHARED TERRAIN HEIGHTFIELD (No buried buildings, no floating slabs, no cut-off edge!)
+  // =========================================================================
+  function shorelineZ(x) {
+    return 14.5 - 0.0014 * x * x + Math.sin(x * 0.04) * 1.4;
+  }
+
+  function smoothstep(edge0, edge1, val) {
+    const t = Math.max(0, Math.min(1, (val - edge0) / (edge1 - edge0)));
+    return t * t * (3 - 2 * t);
+  }
+
+  function getTerrainHeight(x, z) {
+    const shore = shorelineZ(x);
+    let y = 0.15;
+
+    if (z > shore - 0.2) {
+      // Gently sloping lakebed well below beachRibbon so green lawn never pokes between beach and water
+      y = Math.max(-2.6, -(z - (shore - 0.2)) * 0.25 - 0.35);
+    } else if (z > shore - 4.8) {
+      // Lawn sloping gently down to tuck cleanly beneath the sandy beach
+      const t = (shore - 0.2 - z) / 4.6;
+      y = t * 0.63 - 0.35;
+    } else {
+      const inland = shore - 4.8 - z;
+      y = 0.28 + Math.pow(Math.max(0, inland - 12) * 0.055, 1.32);
+      // Gentle Muskoka hills in the distance behind the resort
+      if (inland > 38) {
+        y += Math.sin(x * 0.03) * 2.2 + Math.cos(z * 0.04) * 1.5;
+      }
+      y = Math.min(16, y);
+    }
+
+    // Carve level architectural pads matching exact aerial photo positions:
+    // Tennis (#8) & Pool (#9) far up the northwest hillside; Main Lodge (#18) set far back on the upper lawn!
+    const tennisBlend = 1 - smoothstep(9.0, 15.0, Math.hypot(x + 58, z + 46));
+    if (tennisBlend > 0) y = THREE.MathUtils.lerp(y, 2.2, tennisBlend);
+
+    const poolBlend = 1 - smoothstep(8.0, 13.5, Math.hypot(x + 56, z + 58));
+    if (poolBlend > 0) y = THREE.MathUtils.lerp(y, 3.0, poolBlend);
+
+    const lodgeBlend = 1 - smoothstep(16.0, 24.0, Math.hypot(x - 14, z + 28));
+    if (lodgeBlend > 0) y = THREE.MathUtils.lerp(y, 1.35, lodgeBlend);
+
+    return y;
+  }
+
+  // Wide Terrain spanning x: -240..240, z: -180..240 with continuous lakebed gradient (zero seams!)
+  const terrainGeo = new THREE.PlaneGeometry(480, 420, 140, 120);
+  terrainGeo.rotateX(-Math.PI / 2);
+  const posAttr = terrainGeo.attributes.position;
+  const colors = new Float32Array(posAttr.count * 3);
+  const colGrass = new THREE.Color(0xffffff);
+  const colSand = new THREE.Color(0xd2bc90);
+  const colShallowBed = new THREE.Color(0xb88b4a);
+  const colDeepBed = new THREE.Color(0x06161f);
+  const colForest = new THREE.Color(0x7e946e);
+
+  for (let i = 0; i < posAttr.count; i++) {
+    const x = posAttr.getX(i);
+    const zWorld = posAttr.getZ(i) + 30;
+    const y = getTerrainHeight(x, zWorld);
+    posAttr.setY(i, y);
+
+    const shore = shorelineZ(x);
+    const distFromShore = shore - zWorld;
+    const c = new THREE.Color();
+    if (distFromShore < 0) {
+      const tDeep = Math.min(1, (-distFromShore) / 26);
+      c.lerpColors(colShallowBed, colDeepBed, Math.pow(tDeep, 0.72));
+    } else if (distFromShore < 3.0) {
+      c.copy(colSand);
+    } else if (distFromShore < 5.0) {
+      c.lerpColors(colSand, colGrass, (distFromShore - 3.0) / 2.0);
+    } else if (distFromShore > 32) {
+      c.lerpColors(colGrass, colForest, Math.min(1, (distFromShore - 32) / 28));
+    } else {
+      c.copy(colGrass);
+    }
+    colors[i * 3] = c.r;
+    colors[i * 3 + 1] = c.g;
+    colors[i * 3 + 2] = c.b;
+  }
+  terrainGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  terrainGeo.computeVertexNormals();
+  const terrain = new THREE.Mesh(terrainGeo, matGrass);
+  terrain.position.set(0, 0, 30);
+  terrain.receiveShadow = true;
+  tagInspectable(
+    terrain,
+    "Cox / Pinelands Bay Shoreline & Lawns",
+    "Curving white-sand shoreline and pine-shaded lawns of Pinelands Resort."
+  );
+  resortRoot.add(terrain);
+
+  // Dedicated Organic Thin Sandy Beach Ribbon (wider in central swimming cove, narrower near dock & east rocks, with wet-sand waterline edge)
+  const beachGeo = new THREE.PlaneGeometry(160, 1, 96, 6);
+  beachGeo.rotateX(-Math.PI / 2);
+  const bPos = beachGeo.attributes.position;
+  const bCol = new Float32Array(bPos.count * 3);
+  const cDrySand = new THREE.Color(0xe5d6b5);
+  const cWetSand = new THREE.Color(0x8e7c5c);
+  for (let i = 0; i < bPos.count; i++) {
+    const bx = bPos.getX(i);
+    const v = bPos.getZ(i) + 0.5; // 0 (lawn edge) .. 1 (underwater edge)
+    // Natural scalloped width: wider (~5.4m) in the central beach cove, narrower (~2.6m) near dock & far east rocks
+    const coveFactor = Math.exp(-Math.pow((bx + 4) / 36, 2));
+    const scallop = Math.sin(bx * 0.14) * 0.45 + Math.cos(bx * 0.29) * 0.25;
+    const width = 2.8 + coveFactor * 2.6 + scallop;
+    const backEdge = shorelineZ(bx) - width * 0.55;
+    const bzWorld = backEdge + v * width;
+    bPos.setZ(i, bzWorld);
+    bPos.setY(i, (1 - v) * 0.78 - 0.50);
+
+    // Subtle dark wet-sand band right at the waterline (v > 0.62)
+    const wetT = smoothstep(0.55, 0.85, v);
+    const col = new THREE.Color().lerpColors(cDrySand, cWetSand, wetT);
+    bCol[i * 3] = col.r;
+    bCol[i * 3 + 1] = col.g;
+    bCol[i * 3 + 2] = col.b;
+  }
+  beachGeo.setAttribute("color", new THREE.BufferAttribute(bCol, 3));
+  beachGeo.computeVertexNormals();
+  const matOrganicSand = new THREE.MeshStandardMaterial({
+    map: texSand,
+    vertexColors: true,
+    roughness: 0.9,
+  });
+  const beachRibbon = new THREE.Mesh(beachGeo, matOrganicSand);
+  beachRibbon.receiveShadow = true;
+  tagInspectable(
+    beachRibbon,
+    "Cox / Pinelands Bay Sandy Beach",
+    "Natural curving white-sand beach—widest along the central swimming cove with a damp waterline edge."
+  );
+  resortRoot.add(beachRibbon);
+
+  // Small Canoes & Paddleboats pulled halfway onto the sandy shoreline (visible in aerial brochure spread!)
+  [
+    [-32, 0.35, 0xa83828],
+    [-29, 0.25, 0x2d668c],
+    [15, -0.2, 0xd4a438],
+    [29, -0.35, 0xf2efe6],
+  ].forEach(([cx, rotY, col]) => {
+    const cz = shorelineZ(cx) - 0.3;
+    const canoe = new THREE.Mesh(
+      new THREE.BoxGeometry(0.95, 0.36, 3.2),
+      new THREE.MeshStandardMaterial({ color: col, roughness: 0.7 })
+    );
+    canoe.position.set(cx, 0.05, cz);
+    canoe.rotation.y = rotY;
+    canoe.castShadow = true;
+    resortRoot.add(canoe);
+  });
+
+  // Distant Muskoka Peninsula across Lake Joseph (completes the lake horizon naturally!)
+  const farShoreGeo = new THREE.PlaneGeometry(600, 120, 48, 12);
+  farShoreGeo.rotateX(-Math.PI / 2);
+  const fsPos = farShoreGeo.attributes.position;
+  for (let i = 0; i < fsPos.count; i++) {
+    const fx = fsPos.getX(i);
+    const fz = fsPos.getZ(i);
+    const ridge = Math.max(0, (60 - Math.abs(fz)) * 0.22 + Math.sin(fx * 0.03) * 3.5);
+    fsPos.setY(i, ridge - 1.2);
+  }
+  farShoreGeo.computeVertexNormals();
+  const farShore = new THREE.Mesh(
+    farShoreGeo,
+    new THREE.MeshStandardMaterial({ color: 0x2b4a33, roughness: 0.95 })
+  );
+  farShore.position.set(0, 0, 290);
+  resortRoot.add(farShore);
+
+  // Gravel Driveways & Footpaths following terrain height
+  function addCurvedPath(points, width = 1.7) {
+    const curve = new THREE.CatmullRomCurve3(
+      points.map(([x, z]) => new THREE.Vector3(x, getTerrainHeight(x, z) + 0.06, z))
+    );
+    const pts = curve.getPoints(40);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const len = a.distanceTo(b);
+      const seg = new THREE.Mesh(new THREE.BoxGeometry(width, 0.08, len + 0.25), matPath);
+      seg.position.copy(a).add(b).multiplyScalar(0.5);
+      seg.lookAt(b);
+      seg.receiveShadow = true;
+      resortRoot.add(seg);
+    }
+  }
+  // Diagonal footpath from Main Lodge across central lawn down toward #1 Dock (matching aerial photo!)
+  addCurvedPath([[11, -16], [0, -13], [-16, -9], [-32, 0], [-42, 10]], 1.8);
+  // Western drive past Boathouse & Cedar Terrace up the northwest hillside to Tennis & Pool
+  addCurvedPath([[-44, 4], [-42, -8], [-46, -24], [-54, -42]], 2.0);
+
+  // Canadian Shield Granite Outcrops
+  [
+    [-56, 10, 3.6], [-51, 11.5, 2.2], [54, 9, 4.0], [50, 11.5, 2.4],
+  ].forEach(([rx, rz, rs]) => {
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rs, 1), matGranite);
+    rock.scale.set(1.45, 0.52, 1.15);
+    rock.position.set(rx, getTerrainHeight(rx, rz) + 0.15, rz);
+    rock.rotation.set(0.2, rx, 0.1);
+    rock.castShadow = true;
+    rock.receiveShadow = true;
+    resortRoot.add(rock);
+  });
+
+  // Beach Lounge Chairs
+  [
+    [-22, 9.5], [-19, 9.7], [-16, 9.9], [4, 11.2], [7, 11.3], [10, 11.1], [22, 10.2], [25, 10.0],
+  ].forEach(([lx, lz]) => {
+    const chair = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.26, 1.95), matTrim);
+    chair.position.set(lx, getTerrainHeight(lx, lz) + 0.18, lz);
+    chair.rotation.y = 0.08;
+    chair.castShadow = true;
+    resortRoot.add(chair);
+  });
+
+  // #1 The Steamship & Boat Dock (Reconstructed directly from fb-22-dock-motorboats-tower.jpg)
+  const texDockPlanks = makeCanvasTexture(
+    512,
+    (ctx, s) => {
+      ctx.fillStyle = "#8a7558";
+      ctx.fillRect(0, 0, s, s);
+      const cols = 12;
+      const w = s / cols;
+      for (let i = 0; i < cols; i++) {
+        const shade = 122 + ((i * 29) % 28) - 14;
+        ctx.fillStyle = `rgb(${shade}, ${Math.floor(shade * 0.85)}, ${Math.floor(shade * 0.67)})`;
+        ctx.fillRect(i * w + 1, 0, w - 2, s);
+        ctx.fillStyle = "rgba(38,30,22,0.55)";
+        ctx.fillRect(i * w, 0, 2, s);
+        for (let g = 0; g < 60; g++) {
+          ctx.fillStyle = "rgba(45,35,25,0.12)";
+          ctx.fillRect(i * w + 3 + ((g * 7) % (w - 6)), (g * 19) % s, 1, 18);
+        }
+      }
+      // Subtle horizontal plank end-joints
+      ctx.fillStyle = "rgba(35,28,20,0.4)";
+      ctx.fillRect(0, 170, s, 2);
+      ctx.fillRect(0, 340, s, 2);
+    },
+    1,
+    4
+  );
+  const matDockPlank = new THREE.MeshStandardMaterial({
+    map: texDockPlanks,
+    bumpMap: texDockPlanks,
+    bumpScale: 0.04,
+    roughness: 0.88,
+  });
+
+  const dockGroup = new THREE.Group();
+  const pierStartZ = shorelineZ(-42) - 1;
+  const pierLen = 25;
+  const mainPier = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.32, pierLen), matDockPlank);
+  mainPier.position.set(-42, 0.44, pierStartZ + pierLen / 2);
+  mainPier.castShadow = true;
+  mainPier.receiveShadow = true;
+  dockGroup.add(mainPier);
+
+  const dockT = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.32, 3.8), matDockPlank);
+  dockT.position.set(-42, 0.44, pierStartZ + pierLen);
+  dockT.castShadow = true;
+  dockT.receiveShadow = true;
+  dockGroup.add(dockT);
+
+  // White X-braced diving tower with upper railings, stepped stairs, and diving board
+  const towerZ = pierStartZ + pierLen - 0.5;
+  const txL = -43.1;
+  const txR = -40.9;
+  const tzF = towerZ - 0.85;
+  const tzB = towerZ + 0.85;
+
+  [
+    [txL, tzF], [txR, tzF], [txL, tzB], [txR, tzB],
+  ].forEach(([tx, tz]) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.15, 4.4, 0.15), matTrim);
+    post.position.set(tx, 2.75, tz);
+    post.castShadow = true;
+    dockGroup.add(post);
+  });
+
+  // Front & back diagonal X-bracing (signature silhouette in fb-22-dock-motorboats-tower.jpg!)
+  [tzF, tzB].forEach((tz) => {
+    [-0.68, 0.68].forEach((ang) => {
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.11, 3.2, 0.11), matTrim);
+      brace.position.set(-42, 2.15, tz);
+      brace.rotation.z = ang;
+      brace.castShadow = true;
+      dockGroup.add(brace);
+    });
+    // Upper crossbar + safety rail at top of tower
+    const midBar = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.12, 0.12), matTrim);
+    midBar.position.set(-42, 3.7, tz);
+    dockGroup.add(midBar);
+    const topRail = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.12, 0.12), matTrim);
+    topRail.position.set(-42, 4.9, tz);
+    dockGroup.add(topRail);
+  });
+
+  // Diving platform + diving board extending out over Lake Joseph
+  const divPlat = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.16, 1.9), matTrim);
+  divPlat.position.set(-42, 3.75, towerZ);
+  divPlat.castShadow = true;
+  dockGroup.add(divPlat);
+
+  const divBoard = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.1, 2.6), matTrim);
+  divBoard.position.set(-42, 3.84, towerZ + 1.4);
+  divBoard.castShadow = true;
+  dockGroup.add(divBoard);
+
+  // Angled staircase with handrails on shoreward side
+  for (let s = 0; s < 7; s++) {
+    const step = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.1, 0.34), matTrim);
+    step.position.set(-42, 0.9 + s * 0.42, tzF - 2.6 + s * 0.36);
+    step.castShadow = true;
+    dockGroup.add(step);
+  }
+  [-42.55, -41.45].forEach((hx) => {
+    const hRail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 3.9), matTrim);
+    hRail.position.set(hx, 2.6, tzF - 1.35);
+    hRail.rotation.x = 0.82;
+    dockGroup.add(hRail);
+  });
+
+  // Dock pilings & wooden mooring cleats
+  for (let pz = pierStartZ + 3; pz <= pierStartZ + pierLen; pz += 4.2) {
+    [-43.5, -40.5].forEach((px) => {
+      const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 1.7, 8), matCedar);
+      piling.position.set(px, 0.1, pz);
+      piling.castShadow = true;
+      dockGroup.add(piling);
+    });
+  }
+
+  // Dock beach chairs & colorful folded towels
+  [
+    [-41.0, pierStartZ + 18.5, 0x3b7fb5],
+    [-42.9, pierStartZ + 14.0, 0xd45b43],
+  ].forEach(([tx, tz, col]) => {
+    const towel = new THREE.Mesh(
+      new THREE.BoxGeometry(0.95, 0.04, 1.65),
+      new THREE.MeshStandardMaterial({ color: col, roughness: 0.9 })
+    );
+    towel.position.set(tx, 0.62, tz);
+    dockGroup.add(towel);
+  });
+
+  // Sculpted 1970s Muskoka Runabouts moored on both sides of the dock
+  function addRunabout(bx, bz, rotY, hullMat, hasWhiteCanopy = true, isOutboard = true) {
+    const boat = new THREE.Group();
+    boat.position.set(bx, -0.05, bz);
+    boat.rotation.y = rotY;
+
+    const hullShape = new THREE.Shape();
+    hullShape.moveTo(-0.95, -2.5);
+    hullShape.lineTo(0.95, -2.5);
+    hullShape.lineTo(0.95, 0.9);
+    hullShape.quadraticCurveTo(0.9, 2.2, 0, 2.8);
+    hullShape.quadraticCurveTo(-0.9, 2.2, -0.95, 0.9);
+    hullShape.closePath();
+
+    const hullGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 0.72, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06 });
+    hullGeo.rotateX(-Math.PI / 2);
+    const hull = new THREE.Mesh(hullGeo, hullMat);
+    hull.castShadow = true;
+    boat.add(hull);
+
+    // Cockpit interior + seats
+    const cockpit = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.25, 2.6), matRedRoof);
+    cockpit.position.set(0, 0.68, -0.6);
+    boat.add(cockpit);
+
+    // Windshield frame
+    const windshield = new THREE.Mesh(
+      new THREE.BoxGeometry(1.55, 0.45, 0.14),
+      new THREE.MeshStandardMaterial({ color: 0xd9edf7, roughness: 0.12, metalness: 0.4, transparent: true, opacity: 0.7 })
+    );
+    windshield.position.set(0, 0.95, 0.55);
+    windshield.rotation.x = -0.35;
+    boat.add(windshield);
+
+    if (hasWhiteCanopy) {
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.45, 1.9), matTrim);
+      canopy.position.set(0, 1.15, -0.45);
+      canopy.castShadow = true;
+      boat.add(canopy);
+    }
+
+    if (isOutboard) {
+      const motor = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.65, 0.48), matTrim);
+      motor.position.set(0, 0.75, -2.65);
+      boat.add(motor);
+    }
+
+    dockGroup.add(boat);
+  }
+
+  // Left boat: Red-and-white open bow runabout with white convertible top & outboard motor
+  addRunabout(-45.5, pierStartZ + 14.5, 0.05, matRedRoof, true, true);
+  // Right boat: Dark mahogany cabin cruiser with white cabin top
+  addRunabout(-38.3, pierStartZ + 16.5, -0.05, matDarkTimber, true, false);
+
+  tagInspectable(
+    dockGroup,
+    "#1 The Steamship & Boat Dock",
+    "Weathered timber plank pier jutting into Lake Joseph with moored runabouts on both sides and the white X-braced diving tower at the end."
+  );
+  resortRoot.add(dockGroup);
+
+  // Sailboat #217 on Lake Joseph (sculpted tapered hull + main & jib sails)
+  const sailboat = new THREE.Group();
+  const sbShape = new THREE.Shape();
+  sbShape.moveTo(-0.85, -2.5);
+  sbShape.lineTo(0.85, -2.5);
+  sbShape.lineTo(0.9, 0.5);
+  sbShape.quadraticCurveTo(0.8, 2.1, 0, 2.8);
+  sbShape.quadraticCurveTo(-0.8, 2.1, -0.9, 0.5);
+  sbShape.closePath();
+  const sbHullGeo = new THREE.ExtrudeGeometry(sbShape, { depth: 0.65, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05 });
+  sbHullGeo.rotateX(-Math.PI / 2);
+  const sbHull = new THREE.Mesh(sbHullGeo, matTrim);
+  sbHull.castShadow = true;
+  sailboat.add(sbHull);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 7.6, 8), matDeck);
+  mast.position.set(0, 3.8, 0);
+  sailboat.add(mast);
+  const sailGeo = new THREE.BufferGeometry();
+  sailGeo.setAttribute(
+    "position",
+    new THREE.BufferAttribute(new Float32Array([0, 0.9, 0, 0, 7.2, 0, 0, 1.1, 3.6]), 3)
+  );
+  sailGeo.computeVertexNormals();
+  const sail = new THREE.Mesh(
+    sailGeo,
+    new THREE.MeshStandardMaterial({ color: 0xfcfaf4, side: THREE.DoubleSide, roughness: 0.55 })
+  );
+  sail.castShadow = true;
+  sailboat.add(sail);
+  sailboat.position.set(-14, 0.0, 33);
+  sailboat.rotation.y = 0.55;
+  tagInspectable(sailboat, "Sailboat #217 on Cox Bay", "Featured on the cover of the Pinelands Resort brochure.");
+  resortRoot.add(sailboat);
+
+  // Floating Swim Raft
+  const raft = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.32, 4.4), matDeck);
+  raft.position.set(24, -0.1, 28);
+  raft.castShadow = true;
+  tagInspectable(raft, "#25 Swimming Raft & Boats", "Offshore floating swim platform in Pinelands Bay.");
+  resortRoot.add(raft);
+
+  // =========================================================================
+  // #18 PINELANDS MAIN LODGE (Set back at top of sweeping lawn as in aerial photo)
+  // =========================================================================
+  const lodge = new THREE.Group();
+  lodge.position.set(14, getTerrainHeight(14, -28), -28);
+  lodge.rotation.y = -0.05;
+
+  function makeGableRoof(width, height, depth, material) {
+    const shape = new THREE.Shape();
+    shape.moveTo(-width / 2, 0);
+    shape.lineTo(0, height);
+    shape.lineTo(width / 2, 0);
+    shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
+    geo.translate(0, 0, -depth / 2);
+    const mesh = new THREE.Mesh(geo, material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+
+  function makeMansardCap(baseSize, topSize, height, material) {
+    const geo = new THREE.CylinderGeometry(topSize * 0.72, baseSize * 0.72, height, 4);
+    geo.rotateY(Math.PI / 4);
+    const mesh = new THREE.Mesh(geo, material);
+    mesh.castShadow = true;
+    return mesh;
+  }
+
+  const skirt = new THREE.Mesh(new THREE.BoxGeometry(27.2, 1.35, 13.8), matDarkSkirt);
+  skirt.position.set(-0.8, 0.68, 1.6);
+  skirt.receiveShadow = true;
+  lodge.add(skirt);
+
+  const mainBody = new THREE.Mesh(new THREE.BoxGeometry(25.0, 6.4, 10.0), [
+    matWhiteWall,
+    matWhiteWall,
+    matWhiteWall,
+    matWhiteWall,
+    matLodgeClapboardPhoto,
+    matWhiteWall,
+  ]);
+  mainBody.position.set(0, 4.5, 0);
+  mainBody.castShadow = true;
+  mainBody.receiveShadow = true;
+  lodge.add(mainBody);
+
+  const mainGable = makeGableRoof(11.4, 3.6, 26.2, matRedRoof);
+  mainGable.rotation.y = Math.PI / 2;
+  mainGable.position.set(0, 7.7, 0);
+  lodge.add(mainGable);
+
+  const westWing = new THREE.Mesh(new THREE.BoxGeometry(4.2, 4.6, 8.6), matWhiteWall);
+  westWing.position.set(-14.2, 3.6, 0.2);
+  westWing.castShadow = true;
+  lodge.add(westWing);
+  const westWingRoof = makeGableRoof(9.6, 2.2, 4.8, matRedRoof);
+  westWingRoof.rotation.y = Math.PI / 2;
+  westWingRoof.position.set(-14.2, 5.9, 0.2);
+  lodge.add(westWingRoof);
+
+  // 4 Signature Mansard Towers + Dormers
+  [
+    { x: -9.8, z: 3.4, w: 3.3, h: 7.4, capH: 2.5 },
+    { x: -2.6, z: 3.8, w: 3.6, h: 8.6, capH: 2.8 },
+    { x: 4.0, z: 3.5, w: 3.4, h: 7.7, capH: 2.5 },
+    { x: 10.6, z: 3.4, w: 3.3, h: 7.2, capH: 2.4 },
+  ].forEach(({ x, z, w, h, capH }) => {
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), matWhiteWall);
+    shaft.position.set(x, 1.3 + h / 2, z);
+    shaft.castShadow = true;
+    lodge.add(shaft);
+
+    const cornice = new THREE.Mesh(new THREE.BoxGeometry(w + 0.35, 0.22, w + 0.35), matTrim);
+    cornice.position.set(x, 1.3 + h, z);
+    lodge.add(cornice);
+
+    const cap = makeMansardCap(w + 0.3, w * 0.42, capH, matRedRoof);
+    cap.position.set(x, 1.4 + h + capH / 2, z);
+    lodge.add(cap);
+
+    const dormerFrame = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.35, 0.7), matTrim);
+    dormerFrame.position.set(x, 1.4 + h + 0.85, z + w * 0.42);
+    lodge.add(dormerFrame);
+    const dormerGlass = new THREE.Mesh(new THREE.BoxGeometry(0.82, 1.0, 0.12), matWindow);
+    dormerGlass.position.set(x, 1.4 + h + 0.85, z + w * 0.42 + 0.32);
+    lodge.add(dormerGlass);
+  });
+
+  [-6.8, -5.0, 6.4, 8.4].forEach((dx) => {
+    const dBox = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.25, 1.2), matTrim);
+    dBox.position.set(dx, 8.5, 3.6);
+    lodge.add(dBox);
+    const dRoof = makeGableRoof(1.3, 0.6, 1.4, matRedRoof);
+    dRoof.position.set(dx, 9.1, 3.6);
+    lodge.add(dRoof);
+    const dWin = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.9, 0.1), matWindow);
+    dWin.position.set(dx, 8.5, 4.21);
+    lodge.add(dWin);
+  });
+
+  // Central Entrance Gable Pediment (white face + red roof border + decorative red king-post truss from pinelands-main-lodge.jpg!)
+  const centerSunroom = new THREE.Mesh(new THREE.BoxGeometry(3.5, 2.2, 2.2), matTrim);
+  centerSunroom.position.set(-2.6, 4.9, 5.4);
+  lodge.add(centerSunroom);
+  const centerSunWin = new THREE.Mesh(new THREE.BoxGeometry(3.0, 1.45, 0.14), matWindow);
+  centerSunWin.position.set(-2.6, 5.0, 6.52);
+  lodge.add(centerSunWin);
+  const centerGableOuter = makeGableRoof(4.3, 1.65, 2.6, matRedRoof);
+  centerGableOuter.position.set(-2.6, 6.0, 5.4);
+  lodge.add(centerGableOuter);
+  const centerGableWhite = makeGableRoof(3.7, 1.38, 0.18, matTrim);
+  centerGableWhite.position.set(-2.6, 6.02, 6.66);
+  lodge.add(centerGableWhite);
+  // Decorative red king-post & struts on the central white gable
+  const kingPost = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.25, 0.1), matRedRoof);
+  kingPost.position.set(-2.6, 6.65, 6.76);
+  lodge.add(kingPost);
+  [-0.55, 0.55].forEach((ang) => {
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.9, 0.1), matRedRoof);
+    strut.position.set(-2.6 + (ang > 0 ? 0.38 : -0.38), 6.45, 6.76);
+    strut.rotation.z = ang;
+    lodge.add(strut);
+  });
+
+  // Enclosed Ground-Floor Veranda
+  const verandaBody = new THREE.Mesh(new THREE.BoxGeometry(27.0, 2.6, 3.6), [
+    matWhiteWall,
+    matWhiteWall,
+    matWhiteWall,
+    matWhiteWall,
+    matVerandaPhoto,
+    matWhiteWall,
+  ]);
+  verandaBody.position.set(-0.8, 2.65, 6.6);
+  verandaBody.castShadow = true;
+  lodge.add(verandaBody);
+  const verandaRoof = new THREE.Mesh(new THREE.BoxGeometry(27.6, 0.32, 4.1), matRedRoof);
+  verandaRoof.position.set(-0.8, 4.08, 6.6);
+  verandaRoof.castShadow = true;
+  lodge.add(verandaRoof);
+
+  for (let wx = -13.2; wx <= 11.4; wx += 1.65) {
+    if (Math.abs(wx + 2.6) < 1.5) continue;
+    const pane = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.45, 0.14), matWindow);
+    pane.position.set(wx, 2.85, 8.42);
+    lodge.add(pane);
+    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.5, 0.18), matTrim);
+    mullion.position.set(wx - 0.82, 2.65, 8.43);
+    lodge.add(mullion);
+  }
+
+  // Second-floor & tower facade windows (matching pinelands-main-lodge.jpg!)
+  [-14.2, -9.8, -8.0, -6.2, 4.0, 6.2, 8.2, 10.6].forEach((wx) => {
+    const w2 = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.45, 0.14), matWindow);
+    const wz = [-9.8, 4.0, 10.6].includes(wx) ? 5.15 : 5.02;
+    w2.position.set(wx, 5.5, wz);
+    lodge.add(w2);
+  });
+
+  // Yellow Scalloped Entrance Awning + Black Colonial Lanterns + Glass-Paneled Red Double Doors
+  const awning = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.45, 1.45, 2.2, 16, 1, false, 0, Math.PI),
+    matYellow
+  );
+  awning.rotation.z = Math.PI / 2;
+  awning.rotation.y = Math.PI / 2;
+  awning.position.set(-2.6, 3.25, 8.6);
+  awning.castShadow = true;
+  lodge.add(awning);
+
+  // Two black wrought-iron carriage lanterns flanking the yellow awning (seen in fb-01-staff-late80s.jpg!)
+  const matIron = new THREE.MeshStandardMaterial({ color: 0x1a1c1b, roughness: 0.45, metalness: 0.65 });
+  const matLanternGlow = new THREE.MeshStandardMaterial({
+    color: 0xfff0c2,
+    emissive: new THREE.Color(0xffc966),
+    emissiveIntensity: 0.8,
+  });
+  glowingWindows.push(matLanternGlow);
+  [-4.25, -0.95].forEach((lx) => {
+    const lBody = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.36, 0.24), matLanternGlow);
+    lBody.position.set(lx, 3.75, 8.56);
+    lodge.add(lBody);
+    const lCap = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.2, 4), matIron);
+    lCap.rotation.y = Math.PI / 4;
+    lCap.position.set(lx, 4.0, 8.56);
+    lodge.add(lCap);
+  });
+
+  const redDoor = new THREE.Mesh(new THREE.BoxGeometry(1.9, 2.2, 0.15), matRedRoof);
+  redDoor.position.set(-2.6, 2.45, 8.44);
+  lodge.add(redDoor);
+  [-3.05, -2.15].forEach((dx) => {
+    const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.45, 0.18), matWindow);
+    doorGlass.position.set(dx, 2.55, 8.45);
+    lodge.add(doorGlass);
+  });
+
+  // Raised Front Entrance Landing + Left-Descending White Stairs (exact match to fb-01-staff-late80s.jpg & pinelands-main-lodge.jpg!)
+  const landingUnder = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.2, 2.4), matDarkSkirt);
+  landingUnder.position.set(-2.6, 0.6, 9.6);
+  lodge.add(landingUnder);
+  const frontLanding = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.24, 2.6), matDeck);
+  frontLanding.position.set(-2.6, 1.28, 9.6);
+  frontLanding.castShadow = true;
+  lodge.add(frontLanding);
+
+  // White front railing across landing (where late-80s staff leaned in fb-01-staff-late80s.jpg!)
+  const landRailTop = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.12, 0.12), matTrim);
+  landRailTop.position.set(-2.6, 2.15, 10.82);
+  lodge.add(landRailTop);
+  const landRailMid = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.08, 0.08), matTrim);
+  landRailMid.position.set(-2.6, 1.72, 10.82);
+  lodge.add(landRailMid);
+  [-4.8, -3.3, -1.8, -0.4].forEach((px) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.96, 0.14), matTrim);
+    post.position.set(px, 1.75, 10.82);
+    lodge.add(post);
+  });
+
+  // 5 wooden treads descending to the LEFT (west) down to the front walkway
+  for (let s = 0; s < 5; s++) {
+    const tread = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 2.2), matDeck);
+    tread.position.set(-5.05 - s * 0.42, 1.12 - s * 0.22, 9.6);
+    tread.castShadow = true;
+    lodge.add(tread);
+  }
+  [8.55, 10.65].forEach((rz) => {
+    const sRail = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.1, 0.1), matTrim);
+    sRail.position.set(-5.95, 1.52, rz);
+    sRail.rotation.z = 0.46;
+    lodge.add(sRail);
+    const botPost = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.9, 0.12), matTrim);
+    botPost.position.set(-7.0, 0.48, rz);
+    lodge.add(botPost);
+  });
+
+  // Veranda railing posts & top rail across the full facade
+  const railTop = new THREE.Mesh(new THREE.BoxGeometry(27.0, 0.1, 0.12), matTrim);
+  railTop.position.set(-0.8, 1.95, 8.55);
+  lodge.add(railTop);
+  for (let px = -14.0; px <= 12.0; px += 2.0) {
+    if (Math.abs(px + 2.6) < 2.3) continue;
+    const vPost = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.72, 0.08), matTrim);
+    vPost.position.set(px, 1.6, 8.55);
+    lodge.add(vPost);
+  }
+
+  // Exterior White Metal Fire Escapes on Far-Left & Far-Right Gable Ends (visible in pinelands-main-lodge.jpg!)
+  [-16.45, 12.65].forEach((fx) => {
+    const feCol1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 6.2, 0.08), matTrim);
+    feCol1.position.set(fx, 3.8, 1.5);
+    lodge.add(feCol1);
+    const feCol2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 6.2, 0.08), matTrim);
+    feCol2.position.set(fx, 3.8, -1.5);
+    lodge.add(feCol2);
+    [2.6, 5.2].forEach((fy) => {
+      const fePlat = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.08, 3.2), matTrim);
+      fePlat.position.set(fx, fy, 0);
+      lodge.add(fePlat);
+    });
+    const feDiag = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 3.6), matTrim);
+    feDiag.position.set(fx, 3.9, 0);
+    feDiag.rotation.x = 0.72;
+    lodge.add(feDiag);
+  });
+
+  // Green Wooden Picnic / Ping-Pong Table on Front-Left Lawn (seen in pinelands-main-lodge.jpg!)
+  const tableTop = new THREE.Mesh(
+    new THREE.BoxGeometry(2.4, 0.1, 1.3),
+    new THREE.MeshStandardMaterial({ color: 0x2f593b, roughness: 0.85 })
+  );
+  tableTop.position.set(-10.5, 0.8, 12.2);
+  tableTop.castShadow = true;
+  lodge.add(tableTop);
+
+  [-5.5, 7.0].forEach((cx) => {
+    const chim = new THREE.Mesh(new THREE.BoxGeometry(0.95, 3.0, 0.95), matBrick);
+    chim.position.set(cx, 10.6, -1.2);
+    chim.castShadow = true;
+    lodge.add(chim);
+  });
+
+  tagInspectable(
+    lodge,
+    "#18 Pinelands Main Lodge (1902 Belmont House)",
+    "Three-storey white clapboard lodge with four truncated red mansard towers, roof dormers, central gabled sunroom, enclosed veranda, and yellow entrance awning."
+  );
+  resortRoot.add(lodge);
+
+  // =========================================================================
+  // TERRACES, BOATHOUSE & NAMED COTTAGES (True to 27-point Map & Postcard)
+  // =========================================================================
+  function addTerraceRow(x, z, length, title, desc, bodyMat = matCedar, frontMat = null) {
+    const grp = new THREE.Group();
+    const y = getTerrainHeight(x, z);
+    grp.position.set(x, y, z);
+
+    const matArr = frontMat
+      ? [bodyMat, bodyMat, bodyMat, bodyMat, frontMat, bodyMat]
+      : bodyMat;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(length, 3.0, 5.2), matArr);
+    body.position.y = 1.5;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    grp.add(body);
+
+    const roof = makeGableRoof(5.9, 1.3, length + 0.8, matRedRoof);
+    roof.rotation.y = Math.PI / 2;
+    roof.position.y = 3.0;
+    grp.add(roof);
+
+    // Individual picture windows & doors along front
+    const bays = Math.max(2, Math.floor(length / 3.2));
+    for (let i = 0; i < bays; i++) {
+      const wx = -length / 2 + 1.8 + i * (length / bays);
+      const win = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.3, 0.12), matWindow);
+      win.position.set(wx, 1.65, 2.62);
+      grp.add(win);
+    }
+
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(length, 0.35, 2.3), matDeck);
+    deck.position.set(0, 0.55, 3.6);
+    deck.castShadow = true;
+    grp.add(deck);
+
+    const deckRail = new THREE.Mesh(new THREE.BoxGeometry(length, 0.08, 0.1), matTrim);
+    deckRail.position.set(0, 1.25, 4.7);
+    grp.add(deckRail);
+
+    tagInspectable(grp, title, desc);
+    resortRoot.add(grp);
+    return grp;
+  }
+
+  // #22 Belmont Terrace & #20 Hillside Terrace (East wing sweeping at -0.50 rad beside Main Lodge, matching aerial photo & 27-pt map)
+  const belmontGrp = addTerraceRow(
+    37,
+    -15,
+    22,
+    "#22 Belmont Terrace",
+    "Single-storey cedar-clad lakeside terrace with pitched red roof, picture windows, raised wooden deck, and patio tables.",
+    matCedar,
+    matBelmontFacade
+  );
+  belmontGrp.rotation.y = -0.50;
+  const umbrella = new THREE.Mesh(new THREE.ConeGeometry(1.3, 0.65, 10), matYellow);
+  umbrella.position.set(27, getTerrainHeight(27, -16) + 2.1, -16);
+  umbrella.castShadow = true;
+  resortRoot.add(umbrella);
+
+  // #20 Hillside Terrace & #21 Treetops (upslope directly behind Belmont Terrace, matching -0.50 rad sweep)
+  const hillsideGrp = new THREE.Group();
+  hillsideGrp.position.set(42, getTerrainHeight(42, -23), -23);
+  hillsideGrp.rotation.y = -0.50;
+  const hsBody = new THREE.Mesh(new THREE.BoxGeometry(24, 5.2, 5.6), [
+    matDarkTimber,
+    matDarkTimber,
+    matDarkTimber,
+    matDarkTimber,
+    matHillsideFacade,
+    matDarkTimber,
+  ]);
+  hsBody.position.y = 2.6;
+  hsBody.castShadow = true;
+  hsBody.receiveShadow = true;
+  hillsideGrp.add(hsBody);
+  const hsRoof = makeGableRoof(6.4, 1.6, 25.0, matDarkRoof);
+  hsRoof.rotation.y = Math.PI / 2;
+  hsRoof.position.y = 5.2;
+  hillsideGrp.add(hsRoof);
+  const hsBalcony = new THREE.Mesh(new THREE.BoxGeometry(24, 0.25, 1.8), matDeck);
+  hsBalcony.position.set(0, 2.6, 3.5);
+  hillsideGrp.add(hsBalcony);
+  for (let hx = -10; hx <= 10; hx += 2.5) {
+    const hw = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.15, 0.12), matWindow);
+    hw.position.set(hx, 3.8, 2.84);
+    hillsideGrp.add(hw);
+  }
+  tagInspectable(
+    hillsideGrp,
+    "#20 Hillside Terrace & #21 Treetops",
+    "Two-storey dark-stained timber wing behind Belmont Terrace with upper balcony walkway and Treetops suite at the east end."
+  );
+  resortRoot.add(hillsideGrp);
+
+  // #2 Lakeview Boathouse & #3 Cedar Terrace (angled along western dock shoreline & drive)
+  const boathouseGrp = addTerraceRow(-47, 3, 9.5, "#2 Lakeview Cottage", "Two-storey dark-timber waterfront cottage right beside #1 The Dock.", matDarkTimber, matBoathouseFacade);
+  boathouseGrp.rotation.y = 0.55;
+  const cedarGrp = addTerraceRow(-45, -7, 13, "#3 Cedar Terrace", "Long low single-storey cedar motel strip along the western drive.", matCedar, matBelmontFacade);
+  cedarGrp.rotation.y = 0.65;
+
+  // Named Muskoka Cottages positioned accurately from aerial photo & 27-point map
+  function addMuskokaCottage(cx, cz, rotY, name, desc) {
+    const cot = new THREE.Group();
+    cot.position.set(cx, getTerrainHeight(cx, cz), cz);
+    cot.rotation.y = rotY;
+
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.5, 4.0), matCedar);
+    wall.position.y = 1.25;
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    cot.add(wall);
+
+    const roof = makeGableRoof(4.8, 1.6, 4.6, matRedRoof);
+    roof.position.y = 2.5;
+    cot.add(roof);
+
+    const porch = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.28, 1.4), matDeck);
+    porch.position.set(0, 0.14, 2.6);
+    cot.add(porch);
+    const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.16, 1.5), matRedRoof);
+    porchRoof.position.set(0, 2.15, 2.6);
+    cot.add(porchRoof);
+
+    const win = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.0, 0.12), matWindow);
+    win.position.set(0, 1.4, 2.02);
+    cot.add(win);
+
+    tagInspectable(cot, name, desc);
+    resortRoot.add(cot);
+  }
+
+  addMuskokaCottage(-40, -18, 0.45, "#4 Maple Cottage", "Cozy gabled cabin tucked into the pines uphill from #3 Cedar Terrace.");
+  addMuskokaCottage(-44, -26, 0.35, "#5 Hemlock Cottage", "Classic Muskoka cabin tucked in the western pine grove.");
+  addMuskokaCottage(-37, -27, 0.25, "#6 Birch Cottage", "Single-storey gabled cabin overlooking the western drive and #7 Parking.");
+  addMuskokaCottage(-27, -9, 0.12, "#12 Oak Cottage", "Gabled cottage beside the diagonal footpath overlooking the central lawn.");
+  addMuskokaCottage(-64, -64, 0.2, "#10 Magnolia Cottage", "Upper pine-grove cottage just north of #9 Heated Outdoor Pool.");
+  addMuskokaCottage(-54, -66, 0.1, "#11 Honeysuckle Cottage", "Northernmost hillside cottage above the outdoor pool.");
+
+  // #26 Sports & Entertainment Pavilion (tucked back uphill west of the Main Lodge)
+  const pavilion = new THREE.Group();
+  pavilion.position.set(-14, getTerrainHeight(-14, -29), -29);
+  const pavBody = new THREE.Mesh(new THREE.CylinderGeometry(5.0, 5.0, 3.1, 16), matWhiteWall);
+  pavBody.position.y = 1.55;
+  pavBody.castShadow = true;
+  pavilion.add(pavBody);
+  const pavRoof = new THREE.Mesh(new THREE.ConeGeometry(5.8, 2.2, 16), matDarkRoof);
+  pavRoof.position.y = 4.2;
+  pavRoof.castShadow = true;
+  pavilion.add(pavRoof);
+  tagInspectable(
+    pavilion,
+    "#26 Sports & Entertainment Pavilion",
+    "Circular theatre and dance hall tucked among the pines west of the Main Lodge—the final structure lost to fire in July 2019."
+  );
+  resortRoot.add(pavilion);
+
+  // #9 True Kidney-Shaped Heated Outdoor Pool (Upper northwest clearing as seen in top-left of aerial photo!)
+  const poolGroup = new THREE.Group();
+  poolGroup.position.set(-56, getTerrainHeight(-56, -58) + 0.12, -58);
+
+  const kidneyShape = new THREE.Shape();
+  kidneyShape.moveTo(-4.2, 0);
+  kidneyShape.bezierCurveTo(-4.4, 2.8, -1.2, 3.2, 0.2, 1.8);
+  kidneyShape.bezierCurveTo(1.5, 0.6, 2.6, 2.8, 4.4, 1.6);
+  kidneyShape.bezierCurveTo(5.6, 0.6, 4.8, -2.5, 2.0, -2.6);
+  kidneyShape.bezierCurveTo(-0.5, -2.7, -3.9, -2.8, -4.2, 0);
+
+  const poolDeck = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.36, 8.6), matTrim);
+  poolDeck.receiveShadow = true;
+  poolGroup.add(poolDeck);
+
+  const poolGeo = new THREE.ExtrudeGeometry(kidneyShape, { depth: 0.3, bevelEnabled: false });
+  poolGeo.rotateX(-Math.PI / 2);
+  const poolWater = new THREE.Mesh(poolGeo, matPoolWater);
+  poolWater.position.set(0, 0.1, 0);
+  poolGroup.add(poolWater);
+  tagInspectable(poolGroup, "#9 Heated Outdoor Pool", "Kidney-shaped outdoor swimming pool in the sunny upper northwest clearing.");
+  resortRoot.add(poolGroup);
+
+  // #8 Fenced Asphalt Tennis Courts (Right below #9 Pool in top-left of aerial photo!)
+  const tennisGrp = new THREE.Group();
+  tennisGrp.position.set(-58, getTerrainHeight(-58, -46) + 0.25, -46);
+  const tennis = new THREE.Mesh(
+    new THREE.BoxGeometry(14, 0.25, 10),
+    new THREE.MeshStandardMaterial({ color: 0x2b5949, roughness: 0.88 })
+  );
+  tennis.receiveShadow = true;
+  tennisGrp.add(tennis);
+  const courtLines = new THREE.Mesh(
+    new THREE.BoxGeometry(12.2, 0.04, 8.2),
+    new THREE.MeshStandardMaterial({ color: 0xf4f0e6, wireframe: true })
+  );
+  courtLines.position.y = 0.14;
+  tennisGrp.add(courtLines);
+  const net = new THREE.Mesh(
+    new THREE.BoxGeometry(0.14, 0.9, 9.2),
+    new THREE.MeshStandardMaterial({ color: 0xf4f4f4, roughness: 0.7 })
+  );
+  net.position.y = 0.55;
+  tennisGrp.add(net);
+  tagInspectable(tennisGrp, "#8 Asphalt Tennis Courts", "Double fenced tennis courts just below the outdoor pool.");
+  resortRoot.add(tennisGrp);
+
+  // #15 Barco Dust Clay Tennis Court (directly in front-left of the Main Lodge, matching aerial photo!)
+  const clayTennisGrp = new THREE.Group();
+  clayTennisGrp.position.set(1, getTerrainHeight(1, -15) + 0.08, -15);
+  const clayPad = new THREE.Mesh(
+    new THREE.BoxGeometry(12.5, 0.16, 8.2),
+    new THREE.MeshStandardMaterial({ color: 0xba9570, roughness: 0.96 })
+  );
+  clayPad.receiveShadow = true;
+  clayTennisGrp.add(clayPad);
+  const clayLines = new THREE.Mesh(
+    new THREE.BoxGeometry(11.0, 0.04, 6.8),
+    new THREE.MeshStandardMaterial({ color: 0xf4f0e6, wireframe: true })
+  );
+  clayLines.position.y = 0.09;
+  clayTennisGrp.add(clayLines);
+  const clayNet = new THREE.Mesh(
+    new THREE.BoxGeometry(0.12, 0.75, 7.6),
+    new THREE.MeshStandardMaterial({ color: 0xf4f4f4, roughness: 0.7 })
+  );
+  clayNet.position.y = 0.45;
+  clayTennisGrp.add(clayNet);
+  tagInspectable(
+    clayTennisGrp,
+    "#15 Barco Dust Clay Tennis Court",
+    "Reddish-tan clay tennis court located directly in front and to the left of the Main Lodge."
+  );
+  resortRoot.add(clayTennisGrp);
+
+  // #16 Volleyball Court (with poles & net) + #17 Whirlpool Spa (raised wooden hot-tub deck from aerial brochure inset!)
+  const volleyGrp = new THREE.Group();
+  volleyGrp.position.set(-2, getTerrainHeight(-2, -5.5) + 0.05, -5.5);
+  const volleyCourt = new THREE.Mesh(
+    new THREE.BoxGeometry(9.5, 0.14, 6.2),
+    new THREE.MeshStandardMaterial({ color: 0xc9b48a, roughness: 0.95 })
+  );
+  volleyCourt.receiveShadow = true;
+  volleyGrp.add(volleyCourt);
+  [-3.2, 3.2].forEach((vz) => {
+    const vPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 6), matTrim);
+    vPole.position.set(0, 1.1, vz);
+    volleyGrp.add(vPole);
+  });
+  const vNet = new THREE.Mesh(
+    new THREE.BoxGeometry(0.08, 0.75, 6.2),
+    new THREE.MeshStandardMaterial({ color: 0xf4f4f4, roughness: 0.7 })
+  );
+  vNet.position.set(0, 1.75, 0);
+  volleyGrp.add(vNet);
+  tagInspectable(volleyGrp, "#16 Volleyball Court", "Central lawn volleyball court just below the Barco Dust clay tennis court.");
+  resortRoot.add(volleyGrp);
+
+  const spaGrp = new THREE.Group();
+  spaGrp.position.set(-1.5, getTerrainHeight(-1.5, 1.2) + 0.1, 1.2);
+  const spaDeck = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.45, 4.6), matDeck);
+  spaDeck.receiveShadow = true;
+  spaDeck.castShadow = true;
+  spaGrp.add(spaDeck);
+  const spaTub = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.55, 8), matPoolWater);
+  spaTub.position.y = 0.25;
+  spaGrp.add(spaTub);
+  tagInspectable(
+    spaGrp,
+    "#17 Outdoor Whirlpool Spa",
+    "Raised cedar hot-tub deck and lounge area on the central lawn overlooking Lake Joseph."
+  );
+  resortRoot.add(spaGrp);
+
+  // #27 Children's Playground (lower-west lawn, matching 27-point map)
+  const playGrp = new THREE.Group();
+  playGrp.position.set(-18, getTerrainHeight(-18, 1.5), 1.5);
+  const slideTower = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.1, 1.4), matDeck);
+  slideTower.position.y = 1.05;
+  slideTower.castShadow = true;
+  playGrp.add(slideTower);
+  const slideChute = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.08, 2.8), matYellow);
+  slideChute.position.set(0, 1.05, 1.6);
+  slideChute.rotation.x = 0.65;
+  playGrp.add(slideChute);
+  tagInspectable(playGrp, "#27 Children's Playground", "Lakeside playground climber and slide near the badminton & horseshoe lawn.");
+  resortRoot.add(playGrp);
+
+  // #7 West Parking & #19 Lodge Rear Parking gravel pads (from 27-point map)
+  [
+    [-33, -21, 9, 6, "#7 West Parking Area"],
+    [6, -37, 14, 6, "#19 Main Lodge Rear Parking"],
+  ].forEach(([px, pz, pw, pd, title]) => {
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.1, pd), matPath);
+    pad.position.set(px, getTerrainHeight(px, pz) + 0.05, pz);
+    pad.receiveShadow = true;
+    tagInspectable(pad, title, "Gravel guest parking area indexed on the 27-point resort grounds map.");
+    resortRoot.add(pad);
+  });
+
+  const diamond = new THREE.Mesh(
+    new THREE.CircleGeometry(6.5, 4),
+    new THREE.MeshStandardMaterial({ color: 0x9c8256, roughness: 0.95 })
+  );
+  diamond.rotation.x = -Math.PI / 2;
+  diamond.position.set(27, getTerrainHeight(27, 3.5) + 0.06, 3.5);
+  tagInspectable(diamond, "#23 Waterfront Baseball Diamond", "Central green lawn ballfield overlooking Lake Joseph.");
+  resortRoot.add(diamond);
+
+  const swings = new THREE.Group();
+  swings.position.set(42, getTerrainHeight(42, 4), 4);
+  const crossBar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.6, 8), matRedRoof);
+  crossBar.rotation.z = Math.PI / 2;
+  crossBar.position.y = 2.2;
+  swings.add(crossBar);
+  [-1.7, 1.7].forEach((sx) => {
+    [-0.7, 0.7].forEach((sz) => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.4, 6), matRedRoof);
+      leg.position.set(sx, 1.1, sz);
+      leg.rotation.x = sz > 0 ? -0.3 : 0.3;
+      swings.add(leg);
+    });
+  });
+  tagInspectable(swings, "#24 Children's Swings", "Waterfront swing set near the eastern lawn and Belmont Terrace.");
+  resortRoot.add(swings);
+
+  // =========================================================================
+  // LUSH INSTANCED MUSKOKA FOREST (150+ Layered Pine & Maple Foliage Trees)
+  // =========================================================================
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x453022, roughness: 0.95 });
+  const foliageCardMat = new THREE.MeshStandardMaterial({
+    map: texFoliageAlpha,
+    alphaTest: 0.35,
+    side: THREE.DoubleSide,
+    roughness: 0.9,
+  });
+
+  function addLayeredPine(x, z, scale = 1, seed = 1) {
+    const tree = new THREE.Group();
+    const y = getTerrainHeight(x, z);
+    tree.position.set(x, y, z);
+
+    const trunkH = 7.6 * scale;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * scale, 0.38 * scale, trunkH, 6), trunkMat);
+    trunk.position.y = trunkH / 2;
+    trunk.castShadow = true;
+    tree.add(trunk);
+
+    const pineShades = [0x1c4028, 0x234c30, 0x2c5a38];
+    const mat = new THREE.MeshStandardMaterial({
+      color: pineShades[seed % pineShades.length],
+      map: texFoliageAlpha,
+      alphaTest: 0.32,
+      side: THREE.DoubleSide,
+      roughness: 0.92,
+    });
+
+    for (let i = 0; i < 6; i++) {
+      const t = i / 5;
+      const cy = (3.4 + t * 5.4) * scale;
+      const rad = (2.8 - t * 1.7) * scale;
+      const bough = new THREE.Mesh(new THREE.ConeGeometry(rad, (2.2 - t * 0.5) * scale, 9, 1, true), mat);
+      bough.position.set(
+        Math.sin(seed * 3 + i) * 0.25 * scale,
+        cy,
+        Math.cos(seed * 5 + i) * 0.25 * scale
+      );
+      bough.rotation.y = i * 0.9 + seed;
+      bough.castShadow = true;
+      tree.add(bough);
+    }
+    resortRoot.add(tree);
+  }
+
+  function addFoliageMaple(x, z, scale = 1, tint = 0x4b7d3b) {
+    const tree = new THREE.Group();
+    const y = getTerrainHeight(x, z);
+    tree.position.set(x, y, z);
+
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2 * scale, 0.35 * scale, 4.2 * scale, 7), trunkMat);
+    trunk.position.y = 2.1 * scale;
+    trunk.castShadow = true;
+    tree.add(trunk);
+
+    const mat = new THREE.MeshStandardMaterial({
+      color: tint,
+      map: texFoliageAlpha,
+      alphaTest: 0.36,
+      side: THREE.DoubleSide,
+      roughness: 0.88,
+    });
+
+    // Crossed leafy foliage planes (billboard canopy cluster, looks far more organic than clay spheres!)
+    [
+      [0, 5.2, 0, 4.8],
+      [-1.0, 4.7, 0.5, 3.6],
+      [1.0, 4.8, -0.4, 3.8],
+      [0.2, 5.9, 0.3, 3.4],
+    ].forEach(([ox, oy, oz, size], idx) => {
+      for (let a = 0; a < 2; a++) {
+        const card = new THREE.Mesh(new THREE.PlaneGeometry(size * scale, size * scale), mat);
+        card.position.set(ox * scale, oy * scale, oz * scale);
+        card.rotation.y = a * (Math.PI / 2) + idx * 0.6;
+        card.rotation.x = (a === 0 ? 0.15 : -0.15);
+        card.castShadow = true;
+        tree.add(card);
+      }
+    });
+    resortRoot.add(tree);
+  }
+
+  // Hero foreground & resort-grounds trees (clear central view corridor to Main Lodge, cluster pines on right of central lawn as in photo!)
+  [
+    [-51, 5, 1.25, 1], [-45, 7, 1.1, 2], [-34, 4, 1.2, 3], [-24, 2, 1.25, 4],
+    [13, 6.0, 1.35, 5], [19, 4.5, 1.4, 6], [23, 7.0, 1.2, 7], [53, 5.5, 1.25, 8],
+    [-20, -14, 1.15, 9], [1, -38, 1.35, 10], [18, -42, 1.3, 11], [30, -36, 1.25, 12],
+    [-55, -14, 1.35, 13], [-68, -48, 1.25, 14], [55, -24, 1.3, 15],
+    [25, -44, 1.3, 16], [-26, -40, 1.25, 17], [38, -38, 1.3, 18],
+  ].forEach(([x, z, s, seed]) => addLayeredPine(x, z, s, seed));
+
+  // Dense background Muskoka forest ridge & shoreline framing (keeping pool, tennis, lodge, and central lawn clear!)
+  for (let i = 0; i < 95; i++) {
+    const fx = -115 + rand() * 230;
+    const fz = -28 - rand() * 72;
+    if (Math.abs(fx - 14) < 22 && Math.abs(fz + 28) < 13) continue;
+    if (Math.abs(fx - 42) < 19 && Math.abs(fz + 22) < 13) continue;
+    if (Math.hypot(fx + 56, fz + 58) < 12) continue;
+    if (Math.hypot(fx + 58, fz + 46) < 13) continue;
+    addLayeredPine(fx, fz, 1.0 + rand() * 0.55, i);
+  }
+  // Shoreline wings east and west
+  for (let i = 0; i < 24; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const fx = side * (58 + rand() * 55);
+    const fz = shorelineZ(fx) - 6 - rand() * 25;
+    addLayeredPine(fx, fz, 1.0 + rand() * 0.45, i + 100);
+  }
+
+  // Specimen shade trees on lower central lawn + front-right Main Lodge maple
+  [
+    [-12, 6.0, 1.1, 0x3b6930],
+    [-3, 5.0, 1.05, 0x457536],
+    [18.5, -16.5, 0.95, 0x4f843d],
+    [48, 7.0, 1.0, 0x628c3f],
+    [-53, 2, 1.1, 0xc77e2e],
+  ].forEach(([x, z, s, tint]) => addFoliageMaple(x, z, s, tint));
+
+  // --- Lighting & Painted Sky Environment Updater ---
+  let envTexture = null;
+  function applyAtmosphere(mode) {
+    if (envTexture) envTexture.dispose();
+    envTexture = makeSkyTexture(mode);
+    scene.background = envTexture;
+    scene.environment = envTexture;
+
+    if (mode === "day") {
+      scene.fog = new THREE.FogExp2(0xc2dceb, 0.0022);
+      sunLight.color.setHex(0xfff5e4);
+      sunLight.intensity = 2.4;
+      sunLight.position.set(55, 72, 48);
+      hemiLight.intensity = 0.85;
+      renderer.toneMappingExposure = 0.95;
+      water.material.uniforms["waterColor"].value.setHex(0x082330);
+      water.material.uniforms["sunColor"].value.setHex(0xfff4d6);
+      glowingWindows.forEach((m) => (m.emissiveIntensity = 0));
+    } else if (mode === "sunset") {
+      scene.fog = new THREE.FogExp2(0xe3a87e, 0.0028);
+      sunLight.color.setHex(0xff964f);
+      sunLight.intensity = 2.0;
+      sunLight.position.set(-70, 20, 42);
+      hemiLight.intensity = 0.6;
+      renderer.toneMappingExposure = 0.98;
+      water.material.uniforms["waterColor"].value.setHex(0x1b3a4f);
+      water.material.uniforms["sunColor"].value.setHex(0xffb56b);
+      glowingWindows.forEach((m) => (m.emissiveIntensity = 0.55));
+    } else {
+      scene.fog = new THREE.FogExp2(0x162436, 0.003);
+      sunLight.color.setHex(0x7093c7);
+      sunLight.intensity = 0.68;
+      sunLight.position.set(-40, 40, -35);
+      hemiLight.intensity = 0.4;
+      renderer.toneMappingExposure = 1.05;
+      water.material.uniforms["waterColor"].value.setHex(0x091d2b);
+      water.material.uniforms["sunColor"].value.setHex(0x6f94c4);
+      glowingWindows.forEach((m) => (m.emissiveIntensity = 1.75));
+    }
+    water.material.uniforms["sunDirection"].value.copy(sunLight.position).normalize();
+  }
+
+  applyAtmosphere("day");
+
+  // Camera Presets calibrated to updated building positions
+  const CAM_PRESETS = {
+    aerial: { pos: [-18, 44, 78], target: [-2, 2.5, -18] },
+    lodge: { pos: [11, 8.2, -1], target: [13, 6.0, -24] },
+    dock: { pos: [-44, 10, 56], target: [-25, 1.5, 16] },
+    terraces: { pos: [31, 10, 14], target: [39, 2.8, -18] },
+    pool: { pos: [-34, 26, -18], target: [-57, 2.5, -52] },
+  };
+
+  let camAnim = null;
+  function selectCameraPreset(presetName) {
+    const btn = document.querySelector(`[data-cam="${presetName}"]`);
+    if (btn) {
+      document.querySelectorAll("[data-cam]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+    }
+    const p = CAM_PRESETS[presetName];
+    if (p) {
+      camAnim = {
+        fromPos: camera.position.clone(),
+        toPos: new THREE.Vector3(...p.pos),
+        fromTarget: controls.target.clone(),
+        toTarget: new THREE.Vector3(...p.target),
+        t: 0,
+      };
+    }
+  }
+
+  window.pinelandsSetCamera = selectCameraPreset;
+
+  document.querySelectorAll("[data-cam]").forEach((btn) => {
+    btn.addEventListener("click", () => selectCameraPreset(btn.dataset.cam));
+  });
+
+  window.addEventListener("pinelands:setCamera", (e) => {
+    if (e.detail) selectCameraPreset(e.detail);
+  });
+
+  document.querySelectorAll("[data-light]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-light]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      applyAtmosphere(btn.dataset.light);
+    });
+  });
+
+  // Click to inspect
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  let downPos = { x: 0, y: 0 };
+
+  renderer.domElement.addEventListener("pointerdown", (e) => {
+    downPos = { x: e.clientX, y: e.clientY };
+  });
+
+  renderer.domElement.addEventListener("pointerup", (e) => {
+    if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) return;
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(inspectables, false);
+    if (hits.length > 0) {
+      const hit = hits[0].object;
+      selectionBox.innerHTML = `
+        <strong>${hit.userData.title}</strong>
+        <span>${hit.userData.desc}</span>
+      `;
+    }
+  });
+
+  // Export .GLB 3D Model
+  if (exportBtn) {
+    exportBtn.addEventListener("click", () => {
+      const exporter = new GLTFExporter();
+      exporter.parse(
+        resortRoot,
+        (result) => {
+          const blob = new Blob([result], { type: "model/gltf-binary" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "pinelands-resort-grounds.glb";
+          a.click();
+          URL.revokeObjectURL(url);
+        },
+        (err) => {
+          console.error("GLB export failed:", err);
+        },
+        { binary: true }
+      );
+    });
+  }
+
+  window.addEventListener("resize", () => {
+    const w = stage.clientWidth;
+    const h = stage.clientHeight;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+  });
+
+  const clock = new THREE.Clock();
+  function animate() {
+    requestAnimationFrame(animate);
+    const dt = clock.getDelta();
+    const t = clock.elapsedTime;
+
+    water.material.uniforms["time"].value += dt * 0.5;
+    sailboat.position.y = Math.sin(t * 1.4) * 0.08;
+    sailboat.rotation.z = Math.sin(t * 1.1) * 0.035;
+    raft.position.y = -0.1 + Math.cos(t * 1.2) * 0.05;
+
+    if (camAnim) {
+      camAnim.t = Math.min(1, camAnim.t + 0.035);
+      const ease = 1 - Math.pow(1 - camAnim.t, 3);
+      camera.position.lerpVectors(camAnim.fromPos, camAnim.toPos, ease);
+      controls.target.lerpVectors(camAnim.fromTarget, camAnim.toTarget, ease);
+      if (camAnim.t >= 1) camAnim = null;
+    }
+
+    controls.update();
+    renderer.render(scene, camera);
+  }
+  animate();
+}

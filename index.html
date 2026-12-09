@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pinelands Resort 3D Reconstruction &amp; Archive · Lake Joseph, Muskoka (1902–2007)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,700;1,9..40,400&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400;1,600&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css?v=4" />
+</head>
+<body>
+  <!-- Top Archival Masthead -->
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="masthead-meta">
+        <span>3D HERITAGE RECONSTRUCTION · MUSKOKA-LAKE-JOSEPH-1902</span>
+        <span>45°06'13.3"N 79°36'47.1"W · PINELANDS BAY, R.R. 3 PORT CARLING, ON</span>
+      </div>
+      <nav class="main-nav" aria-label="Primary Navigation">
+        <a href="#reconstruction-3d" class="brand-lockup">
+          <svg class="lodge-crest" viewBox="0 0 120 48" aria-hidden="true">
+            <path d="M10 42 L10 24 L22 24 L22 14 L28 6 L34 14 L34 22 L48 22 L48 12 L54 4 L60 12 L60 20 L68 20 L68 12 L74 4 L80 12 L80 22 L94 22 L94 14 L100 6 L106 14 L106 24 L110 24 L110 42 Z" fill="currentColor" opacity="0.92"/>
+            <rect x="14" y="34" width="92" height="4" fill="#C29B57"/>
+            <rect x="6" y="42" width="108" height="2.5" fill="currentColor"/>
+          </svg>
+          <div>
+            <span class="brand-title">PINELANDS RESORT</span>
+            <span class="brand-sub">3D Reconstruction &amp; Primary Source Archive · 1902–2007</span>
+          </div>
+        </a>
+        <div class="nav-links">
+          <a href="#reconstruction-3d">3D Model</a>
+          <a href="#help-needed">Photos Needed</a>
+          <a href="#grounds">Aerial Blueprint</a>
+          <a href="#vault">Source Data</a>
+          <a href="#chronology">Chronology</a>
+          <a href="https://github.com/tarobins/pinelands-resort-archive" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero: Interactive 3D Grounds Reconstruction Centerpiece -->
+    <section id="reconstruction-3d" class="hero model3d-hero">
+      <div class="hero-3d-header">
+        <div>
+          <p class="eyebrow">INTERACTIVE 3D RECONSTRUCTION · LAKE JOSEPH, MUSKOKA</p>
+          <h1>Reconstructing Pinelands Resort in 3D</h1>
+          <p class="hero-lead">
+            Standing on Pinelands Bay from <strong>1902 until its demolition in 2006–2007</strong>,
+            Pinelands Resort (formerly <em>Belmont House</em> &amp; <em>Bel-Pines</em>) is
+            rebuilt below from surviving brochures, aerial photography, a 27-landmark illustrated
+            map, and family albums. Orbit the grounds, inspect any building, or scroll down to
+            examine the primary sources behind every placement.
+          </p>
+        </div>
+        <dl class="hero-stats compact-stats">
+          <div>
+            <dt>Active Era</dt>
+            <dd>1902–2004</dd>
+          </div>
+          <div>
+            <dt>Coordinates</dt>
+            <dd>45°06'13.3"N 79°36'47.1"W</dd>
+          </div>
+          <div>
+            <dt>Mapped Landmarks</dt>
+            <dd>27 Structures &amp; Features</dd>
+          </div>
+          <div>
+            <dt>Source Artifacts</dt>
+            <dd>19+ Brochures &amp; Photos</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div class="model3d-toolbar">
+        <div class="model3d-group" role="group" aria-label="Camera presets">
+          <span class="toolbar-label">Camera:</span>
+          <button class="filter-btn active" data-cam="aerial">Aerial Brochure View</button>
+          <button class="filter-btn" data-cam="lodge">Main Lodge Front</button>
+          <button class="filter-btn" data-cam="dock">Steamship Dock &amp; #217</button>
+          <button class="filter-btn" data-cam="terraces">Belmont &amp; Hillside Terraces</button>
+          <button class="filter-btn" data-cam="pool">Pool &amp; Tennis Courts</button>
+        </div>
+        <div class="model3d-group" role="group" aria-label="Time of day and export">
+          <span class="toolbar-label">Lighting:</span>
+          <button class="filter-btn active" data-light="day">Summer Noon</button>
+          <button class="filter-btn" data-light="sunset">Golden Hour</button>
+          <button class="filter-btn" data-light="twilight">Muskoka Twilight</button>
+          <button class="btn btn-primary btn-sm" id="exportGlbBtn">Download 3D (.glb)</button>
+        </div>
+      </div>
+
+      <div class="model3d-stage model3d-stage-hero" id="model3dStage">
+        <canvas id="pinelands3dCanvas"></canvas>
+        <div class="model3d-hud" id="model3dHud">
+          Drag to orbit · Right-drag to pan · Scroll to zoom · Click any building to inspect
+        </div>
+        <div class="model3d-badge" id="model3dSelection">
+          <strong>Pinelands Resort · 3D Site Model</strong>
+          <span>Click a structure or scroll down to view the source photographs &amp; maps that built it</span>
+        </div>
+      </div>
+
+      <div class="evidence-bridge">
+        <span>Explore the Evidence &amp; Help:</span>
+        <a href="#help-needed" class="btn btn-primary btn-sm">Photos Needed to Improve the Model ↓</a>
+        <a href="#grounds" class="btn btn-secondary btn-sm">Aerial &amp; Map Blueprints ↓</a>
+        <a href="#vault" class="btn btn-secondary btn-sm">Brochures &amp; Source Photos ↓</a>
+      </div>
+    </section>
+
+    <!-- Community Call for Photos -->
+    <section id="help-needed" class="section help-section">
+      <div class="help-banner">
+        <div class="help-intro">
+          <p class="eyebrow">COMMUNITY CALL FOR PHOTOS · WORK IN PROGRESS</p>
+          <h2>Have Old Pinelands Photos? Help Make This 3D Model Accurate.</h2>
+          <p>
+            This 3D reconstruction was built from the brochures, postcards, aerial shots, and
+            Facebook group albums shown below. Several parts of the resort still have very few
+            reference photos—so their colors, porches, and rooflines are currently estimated from
+            the 27-point map. If you stayed or worked at Pinelands and have snapshots in an album
+            or shoebox, sharing them will let me replace those estimates with the real buildings.
+          </p>
+          <div class="help-cta-row">
+            <a
+              href="https://www.facebook.com/groups/2232335029"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn btn-primary"
+            >
+              Share Photos in the Pinelands Facebook Group ↗
+            </a>
+            <a href="#vault" class="btn btn-secondary">See Current Source Photos ↓</a>
+          </div>
+        </div>
+
+        <div class="wanted-list">
+          <h3>Angles &amp; Structures Most Needed</h3>
+          <ul>
+            <li>
+              <strong>#26 Circular Sports &amp; Entertainment Pavilion</strong>
+              <span>Exterior siding, windows, entrance, and interior stage/dance floor (before the 2019 fire).</span>
+            </li>
+            <li>
+              <strong>#4–6 &amp; #10–12 Named Cottages</strong>
+              <span>Close-ups of <em>Maple</em>, <em>Hemlock</em>, <em>Birch</em>, <em>Magnolia</em>, <em>Honeysuckle</em>, and <em>Oak</em>—roof colors, trim, and porches.</span>
+            </li>
+            <li>
+              <strong>#3 Cedar Terrace &amp; #20 Hillside Terrace</strong>
+              <span>Front/back views showing doors, railings, and the <em>Treetops</em> (#21) end.</span>
+            </li>
+            <li>
+              <strong>Main Lodge (#18) Rear &amp; East/West Wings</strong>
+              <span>Back driveways, service wing, fire escapes, and dining room / lounge interiors.</span>
+            </li>
+            <li>
+              <strong>Early Steamship Arrivals at #1 The Dock</strong>
+              <span>1900s–1950s dockside shots, boathouse angles, and lakeside signage.</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Spatial Blueprint (Aerial Brochure + 27-Point Map + Satellite) -->
+    <section id="grounds" class="section grounds-section">
+      <div class="section-header">
+        <div>
+          <p class="eyebrow">DATA SOURCE 01 · SPATIAL BLUEPRINTS</p>
+          <h2>The Aerial Survey &amp; Ground Blueprint</h2>
+        </div>
+        <p class="section-desc">
+          The 3D terrain, shoreline curve, building distances, and view corridors were calibrated
+          from this aerial brochure photograph alongside the 27-landmark illustrated map and modern
+          satellite imagery. Select any marker to inspect what it contributed to the 3D scene.
+        </p>
+      </div>
+
+      <div class="grounds-layout">
+        <div class="aerial-map-container" id="aerialMap">
+          <img
+            src="images/101472743_10157996160421026_7009328430265139200_n.jpg"
+            alt="Aerial photograph of Pinelands Resort on Pinelands Bay, Lake Joseph, showing the dock, sandy beach, main lodge, cabins, and pool."
+            class="aerial-img"
+          />
+          <div id="mapPins" class="map-pins"></div>
+        </div>
+
+        <aside class="landmark-dossier" id="landmarkDossier" aria-live="polite">
+          <!-- Populated dynamically by JS -->
+        </aside>
+      </div>
+    </section>
+
+    <!-- Section 3: Primary Source Vault (Photos & Brochures as Model Data) -->
+    <section id="vault" class="section vault-section">
+      <div class="section-header">
+        <div>
+          <p class="eyebrow">DATA SOURCE 02 · PHOTOGRAPHS, POSTCARDS &amp; BROCHURES</p>
+          <h2>Primary Evidence That Built the Model</h2>
+        </div>
+        <div class="vault-controls">
+          <input
+            type="search"
+            id="vaultSearch"
+            class="vault-search"
+            placeholder="Search evidence: lodge, dock, 1989, terraces..."
+            aria-label="Search source evidence"
+          />
+          <div class="vault-filters" role="group" aria-label="Filter source categories">
+            <button class="filter-btn active" data-cat="all">All Data</button>
+            <button class="filter-btn" data-cat="brochure">Brochures &amp; Maps</button>
+            <button class="filter-btn" data-cat="architecture">Architecture</button>
+            <button class="filter-btn" data-cat="waterfront">Dock &amp; Waterfront</button>
+            <button class="filter-btn" data-cat="community">Staff &amp; History</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="vault-grid" id="vaultGrid">
+        <!-- Populated by JS -->
+      </div>
+    </section>
+
+    <!-- Section 4: Chronology -->
+    <section id="chronology" class="section chronology-section">
+      <div class="section-header">
+        <div>
+          <p class="eyebrow">HISTORICAL CONTEXT · 1902–2019</p>
+          <h2>From Timber Lodges to Digital Reconstruction</h2>
+        </div>
+        <div class="timeline-filters" role="group" aria-label="Filter timeline eras">
+          <button class="filter-btn active" data-era="all">All Eras</button>
+          <button class="filter-btn" data-era="origins">Origins (1902–1942)</button>
+          <button class="filter-btn" data-era="golden">Golden Age (1945–1990s)</button>
+          <button class="filter-btn" data-era="closure">Closure &amp; Legacy (2004–2019)</button>
+        </div>
+      </div>
+
+      <div class="timeline-track" id="timelineTrack">
+        <!-- Populated by JS -->
+      </div>
+    </section>
+  </main>
+
+  <footer class="archive-footer">
+    <div class="footer-inner">
+      <div>
+        <strong>Pinelands Resort 3D Reconstruction &amp; Archive</strong>
+        <p>
+          Compiled from historical Muskoka records, original brochures, and community photographs
+          (R.R. 3, Port Carling, Ontario P0B 1J0).
+        </p>
+      </div>
+      <div class="footer-note">
+        <span>Preserving Old Muskoka · Lake Joseph · <a href="https://github.com/tarobins/pinelands-resort-archive" target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: underline;">GitHub Repository ↗</a></span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Lightbox Modal for High-Res Artifact Inspection -->
+  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="lightbox-backdrop" data-close-lightbox></div>
+    <div class="lightbox-dialog">
+      <button class="lightbox-close" data-close-lightbox aria-label="Close viewer">✕</button>
+      <div class="lightbox-media">
+        <img id="lightboxImg" src="" alt="" />
+      </div>
+      <div class="lightbox-caption">
+        <h3 id="lightboxTitle"></h3>
+        <p id="lightboxText"></p>
+      </div>
+    </div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script src="app.js?v=7"></script>
+  <script type="module" src="grounds3d.js?v=7"></script>
+</body>
+</html>
