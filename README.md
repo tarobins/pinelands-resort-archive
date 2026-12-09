@@ -14,5 +14,8 @@ python -m http.server 8765
 ```
 Then open `http://localhost:8765/`.
 
+## Documentation & Future Work
+See **[RECONSTRUCTION_NOTES.md](RECONSTRUCTION_NOTES.md)** for full historical notes, 3D coordinate mappings, photo provenance, what landmarks are still estimated vs. photo-verified, and the workflow for adding new photos and redeploying.
+
 ## Help Complete the 3D Model
 Have old photos of Pinelands Resort—especially `#26` Circular Pavilion, named cabins (`#4–6`, `#10–12`), `#3` Cedar Terrace, `#20` Hillside Terrace, or early dock/steamship shots? Share them in the [Pinelands Resort/Lodge Facebook Group](https://www.facebook.com/groups/2232335029) or open an issue/PR in this repository.
