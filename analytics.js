@@ -9,15 +9,17 @@ const FALLBACK_CONFIG = {
   apiKey: "AIzaSyB0U0VfaI5i1xeT61uAO3XHfP6UsM11nqk",
   authDomain: "pinelands-resort-archive.firebaseapp.com",
   messagingSenderId: "325797836196",
+  measurementId: "G-86SNVTR7BM",
 };
 
 async function initPinelandsAnalytics() {
   try {
-    let config = FALLBACK_CONFIG;
+    let config = { ...FALLBACK_CONFIG };
     if (location.hostname.endsWith(".web.app") || location.hostname.endsWith(".firebaseapp.com")) {
       const resp = await fetch("/__/firebase/init.json");
       if (resp.ok) {
-        config = await resp.json();
+        const hostConfig = await resp.json();
+        config = { ...FALLBACK_CONFIG, ...hostConfig };
       }
     }
 
