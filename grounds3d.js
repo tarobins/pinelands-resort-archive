@@ -5,7 +5,7 @@ import { Water } from "three/addons/objects/Water.js";
 
 const canvas = document.getElementById("pinelands3dCanvas");
 const stage = document.getElementById("model3dStage");
-const selectionBox = document.getElementById("model3dSelection");
+const hudBox = document.getElementById("model3dHud");
 const exportBtn = document.getElementById("exportGlbBtn");
 
 if (canvas && stage) {
@@ -1782,12 +1782,9 @@ if (canvas && stage) {
     pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
     const hits = raycaster.intersectObjects(inspectables, false);
-    if (hits.length > 0) {
+    if (hits.length > 0 && hudBox) {
       const hit = hits[0].object;
-      selectionBox.innerHTML = `
-        <strong>${hit.userData.title}</strong>
-        <span>${hit.userData.desc}</span>
-      `;
+      hudBox.textContent = `${hit.userData.title} — ${hit.userData.desc}`;
     }
   });
 
