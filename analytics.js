@@ -2,33 +2,22 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import { getAnalytics, isSupported, logEvent } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-analytics.js";
 
-const FALLBACK_CONFIG = {
-  projectId: "pinelands-resort-archive",
-  appId: "1:325797836196:web:f30a02958ff797380dbd31",
-  storageBucket: "pinelands-resort-archive.firebasestorage.app",
-  apiKey: "AIzaSyB0U0VfaI5i1xeT61uAO3XHfP6UsM11nqk",
-  authDomain: "pinelands-resort-archive.firebaseapp.com",
-  messagingSenderId: "325797836196",
-  measurementId: "G-86SNVTR7BM",
-};
+const MEASUREMENT_ID = "G-86SNVTR7BM";
 
 async function initPinelandsAnalytics() {
   try {
-    let config = { ...FALLBACK_CONFIG };
-    if (location.hostname.endsWith(".web.app") || location.hostname.endsWith(".firebaseapp.com")) {
-      const resp = await fetch("/__/firebase/init.json");
-      if (resp.ok) {
-        const hostConfig = await resp.json();
-        config = { ...FALLBACK_CONFIG, ...hostConfig };
-      }
-    }
-
-    const app = initializeApp(config);
-    if (!config.measurementId) {
-      // Google Analytics not yet linked in Firebase Console; silently skip until enabled
+    if (!location.hostname.endsWith(".web.app") && !location.hostname.endsWith(".firebaseapp.com")) {
       return;
     }
 
+    const resp = await fetch("/__/firebase/init.json");
+    if (!resp.ok) return;
+
+    const hostConfig = await resp.json();
+    const config = { measurementId: MEASUREMENT_ID, ...hostConfig };
+    if (!config.measurementId) return;
+
+    const app = initializeApp(config);
     const supported = await isSupported();
     if (!supported) return;
 
