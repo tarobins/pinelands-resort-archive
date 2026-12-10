@@ -1596,17 +1596,33 @@ if (canvas && stage) {
 
   const swings = new THREE.Group();
   swings.position.set(42, getTerrainHeight(42, 4), 4);
-  const crossBar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.6, 8), matRedRoof);
+  const crossBar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.65, 8), matRedRoof);
   crossBar.rotation.z = Math.PI / 2;
   crossBar.position.y = 2.2;
+  crossBar.castShadow = true;
   swings.add(crossBar);
+  const legLen = Math.hypot(0.95, 2.2);
+  const legAng = Math.atan2(0.95, 2.2);
   [-1.7, 1.7].forEach((sx) => {
-    [-0.7, 0.7].forEach((sz) => {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.4, 6), matRedRoof);
-      leg.position.set(sx, 1.1, sz);
-      leg.rotation.x = sz > 0 ? -0.3 : 0.3;
+    [-0.95, 0.95].forEach((sz) => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, legLen, 6), matRedRoof);
+      leg.position.set(sx, 1.1, sz / 2);
+      leg.rotation.x = sz > 0 ? legAng : -legAng;
+      leg.castShadow = true;
       swings.add(leg);
     });
+  });
+  // Two hanging swings (chains + seats)
+  [-0.7, 0.7].forEach((swx) => {
+    [-0.24, 0.24].forEach((off) => {
+      const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.65, 5), matTrim);
+      chain.position.set(swx + off, 1.375, 0);
+      swings.add(chain);
+    });
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.05, 0.24), matDeck);
+    seat.position.set(swx, 0.55, 0);
+    seat.castShadow = true;
+    swings.add(seat);
   });
   tagInspectable(swings, "#24 Children's Swings", "Waterfront swing set near the eastern lawn and Belmont Terrace.");
   resortRoot.add(swings);
