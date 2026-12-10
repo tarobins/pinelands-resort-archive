@@ -448,9 +448,9 @@ if (canvas && stage) {
     waterNormals: makeWaterNormalTexture(256),
     sunDirection: new THREE.Vector3(0.4, 0.75, 0.4),
     sunColor: 0xfff4d6,
-    waterColor: 0x082330,
+    waterColor: 0x243322,
     distortionScale: 1.35,
-    alpha: 0.74,
+    alpha: 0.56,
     fog: true,
   });
   water.material.transparent = true;
@@ -483,7 +483,7 @@ if (canvas && stage) {
     vertexColors: true,
   });
   const matSand = new THREE.MeshStandardMaterial({ map: texSand, roughness: 0.92 });
-  const matPath = new THREE.MeshStandardMaterial({ color: 0xbfb39e, roughness: 0.96 });
+  const matPath = new THREE.MeshStandardMaterial({ color: 0xd6ccb8, roughness: 0.96 });
   const matWhiteWall = new THREE.MeshStandardMaterial({
     map: texClapboard,
     bumpMap: texClapboard,
@@ -597,8 +597,8 @@ if (canvas && stage) {
   const colors = new Float32Array(posAttr.count * 3);
   const colGrass = new THREE.Color(0xffffff);
   const colSand = new THREE.Color(0xd2bc90);
-  const colShallowBed = new THREE.Color(0xb88b4a);
-  const colDeepBed = new THREE.Color(0x06161f);
+  const colShallowBed = new THREE.Color(0xc99c52);
+  const colDeepBed = new THREE.Color(0x16221a);
   const colForest = new THREE.Color(0x7e946e);
 
   for (let i = 0; i < posAttr.count; i++) {
@@ -733,10 +733,10 @@ if (canvas && stage) {
       resortRoot.add(seg);
     }
   }
-  // Diagonal footpath from Main Lodge across central lawn down toward #1 Dock (matching aerial photo!)
-  addCurvedPath([[11, -16], [0, -13], [-16, -9], [-32, 0], [-42, 10]], 1.8);
+  // Narrow pale-gravel resort road sweeping from west past the boathouse, above the clay tennis court, and in front of the Main Lodge
+  addCurvedPath([[26, -23], [11, -21], [-3, -19], [-17, -14], [-31, -6], [-42, 2], [-42, 10]], 1.45);
   // Western drive past Boathouse & Cedar Terrace up the northwest hillside to Tennis & Pool
-  addCurvedPath([[-44, 4], [-42, -8], [-46, -24], [-54, -42]], 2.0);
+  addCurvedPath([[-43, 2], [-42, -9], [-46, -24], [-54, -42]], 1.55);
 
   // Canadian Shield Granite Outcrops
   [
@@ -751,15 +751,31 @@ if (canvas && stage) {
     resortRoot.add(rock);
   });
 
-  // Beach Lounge Chairs
+  // White Muskoka Beach Chaise Loungers (angled backrests + frames, clustered along the sand as in aerial brochure)
   [
-    [-22, 9.5], [-19, 9.7], [-16, 9.9], [4, 11.2], [7, 11.3], [10, 11.1], [22, 10.2], [25, 10.0],
-  ].forEach(([lx, lz]) => {
-    const chair = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.26, 1.95), matTrim);
-    chair.position.set(lx, getTerrainHeight(lx, lz) + 0.18, lz);
-    chair.rotation.y = 0.08;
-    chair.castShadow = true;
-    resortRoot.add(chair);
+    [-25, 9.2, 0.12], [-23.4, 9.3, 0.05], [-21.8, 9.5, -0.05],
+    [-18.5, 9.8, 0.10], [-16.9, 9.9, 0.02],
+    [4.5, 11.1, 0.06], [6.2, 11.2, -0.04], [7.9, 11.0, 0.08],
+    [22.5, 10.1, -0.08], [24.2, 9.9, 0.04],
+  ].forEach(([lx, lz, rot]) => {
+    const ch = new THREE.Group();
+    ch.position.set(lx, getTerrainHeight(lx, lz) + 0.04, lz);
+    ch.rotation.y = rot;
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.07, 1.32), matTrim);
+    seat.position.set(0, 0.28, 0.28);
+    seat.castShadow = true;
+    ch.add(seat);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.07, 0.78), matTrim);
+    back.position.set(0, 0.50, -0.60);
+    back.rotation.x = 0.62;
+    back.castShadow = true;
+    ch.add(back);
+    [[-0.34, 0.85], [0.34, 0.85], [-0.34, -0.35], [0.34, -0.35]].forEach(([fx, fz]) => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.28, 0.05), matTrim);
+      leg.position.set(fx, 0.14, fz);
+      ch.add(leg);
+    });
+    resortRoot.add(ch);
   });
 
   // #1 The Steamship & Boat Dock (Reconstructed directly from fb-22-dock-motorboats-tower.jpg)
@@ -1505,13 +1521,13 @@ if (canvas && stage) {
   addMuskokaCottage(-40, -18, 0.45, "#4 Maple Cottage", "Cozy gabled cabin tucked into the pines uphill from #3 Cedar Terrace.");
   addMuskokaCottage(-44, -26, 0.35, "#5 Hemlock Cottage", "Classic Muskoka cabin tucked in the western pine grove.");
   addMuskokaCottage(-37, -27, 0.25, "#6 Birch Cottage", "Single-storey gabled cabin overlooking the western drive and #7 Parking.");
-  addMuskokaCottage(-27, -9, 0.12, "#12 Oak Cottage", "Gabled cottage beside the diagonal footpath overlooking the central lawn.");
+  addMuskokaCottage(-31, -13, 0.12, "#12 Oak Cottage", "Gabled cottage beside the western pine edge overlooking the central lawn.");
   addMuskokaCottage(-64, -64, 0.2, "#10 Magnolia Cottage", "Upper pine-grove cottage just north of #9 Heated Outdoor Pool.");
   addMuskokaCottage(-54, -66, 0.1, "#11 Honeysuckle Cottage", "Northernmost hillside cottage above the outdoor pool.");
 
-  // #26 Sports & Entertainment Pavilion (tucked back uphill west of the Main Lodge)
+  // #26 Sports & Entertainment Pavilion (tucked back uphill west among the pines)
   const pavilion = new THREE.Group();
-  pavilion.position.set(-14, getTerrainHeight(-14, -29), -29);
+  pavilion.position.set(-28, getTerrainHeight(-28, -32), -32);
   const pavBody = new THREE.Mesh(new THREE.CylinderGeometry(5.0, 5.0, 3.1, 16), matWhiteWall);
   pavBody.position.y = 1.55;
   pavBody.castShadow = true;
@@ -1969,7 +1985,7 @@ if (canvas && stage) {
       sunLight.position.set(55, 72, 48);
       hemiLight.intensity = 0.85;
       renderer.toneMappingExposure = 0.95;
-      water.material.uniforms["waterColor"].value.setHex(0x082330);
+      water.material.uniforms["waterColor"].value.setHex(0x243322);
       water.material.uniforms["sunColor"].value.setHex(0xfff4d6);
       glowingWindows.forEach((m) => (m.emissiveIntensity = 0));
     } else if (mode === "sunset") {
