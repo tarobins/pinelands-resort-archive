@@ -39,7 +39,12 @@ mat_maple_bark = make_simple_mat("MapleBark", (0.15, 0.13, 0.11), 0.92)
 
 
 def add_tapered_tube(bm, points, radii, rings=6, cap_end=True):
+    uv_layer = bm.loops.layers.uv.verify()
     rings_verts = []
+    cum_v = [0.0]
+    for i in range(1, len(points)):
+        cum_v.append(cum_v[-1] + (points[i] - points[i - 1]).length * 0.45)
+
     for i, (pt, rad) in enumerate(zip(points, radii)):
         if i == 0:
             tangent = (points[1] - points[0]).normalized()
@@ -60,9 +65,13 @@ def add_tapered_tube(bm, points, radii, rings=6, cap_end=True):
         rings_verts.append(ring)
     for i in range(len(rings_verts) - 1):
         r0, r1 = rings_verts[i], rings_verts[i + 1]
+        v0, v1 = cum_v[i], cum_v[i + 1]
         for j in range(rings):
             jn = (j + 1) % rings
-            bm.faces.new((r0[j], r0[jn], r1[jn], r1[j]))
+            u0, u1 = j / rings, (j + 1) / rings
+            f = bm.faces.new((r0[j], r0[jn], r1[jn], r1[j]))
+            for loop, uv in zip(f.loops, [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]):
+                loop[uv_layer].uv = uv
     if cap_end and len(rings_verts[-1]) >= 3:
         bm.faces.new(rings_verts[-1])
 

@@ -1650,6 +1650,69 @@ if (canvas && stage) {
     });
   }
 
+  // Procedural Furrowed White Pine Bark & Plated Sugar Maple Bark (Diffuse + Bump)
+  function makeBarkPair(isMaple) {
+    const colorTex = makeCanvasTexture(
+      512,
+      (ctx, s) => {
+        ctx.fillStyle = isMaple ? "#544c44" : "#4b382a";
+        ctx.fillRect(0, 0, s, s);
+        // Vertical bark plates & deep fissures
+        for (let i = 0; i < 420; i++) {
+          const x = rand() * s;
+          const y = rand() * s;
+          const w = isMaple ? 4 + rand() * 10 : 5 + rand() * 12;
+          const h = isMaple ? 28 + rand() * 75 : 40 + rand() * 110;
+          const isCrevice = rand() < 0.34;
+          if (isMaple) {
+            ctx.fillStyle = isCrevice
+              ? `rgba(${34 + Math.floor(rand() * 18)}, ${30 + Math.floor(rand() * 16)}, ${26 + Math.floor(rand() * 14)}, 0.72)`
+              : `rgba(${96 + Math.floor(rand() * 34)}, ${88 + Math.floor(rand() * 30)}, ${78 + Math.floor(rand() * 26)}, 0.55)`;
+          } else {
+            ctx.fillStyle = isCrevice
+              ? `rgba(${28 + Math.floor(rand() * 16)}, ${19 + Math.floor(rand() * 12)}, ${14 + Math.floor(rand() * 10)}, 0.78)`
+              : `rgba(${92 + Math.floor(rand() * 36)}, ${68 + Math.floor(rand() * 26)}, ${52 + Math.floor(rand() * 22)}, 0.55)`;
+          }
+          ctx.fillRect(x, y, w, h);
+          if (y + h > s) ctx.fillRect(x, y - s, w, h);
+        }
+        // Subtle Muskoka moss / lichen flecks
+        for (let i = 0; i < 55; i++) {
+          ctx.fillStyle = `rgba(${78 + Math.floor(rand() * 30)}, ${94 + Math.floor(rand() * 28)}, ${68 + Math.floor(rand() * 20)}, 0.28)`;
+          ctx.beginPath();
+          ctx.ellipse(rand() * s, rand() * s, 3 + rand() * 6, 4 + rand() * 9, rand() * 0.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      },
+      2,
+      2,
+      true
+    );
+    const bumpTex = makeCanvasTexture(
+      512,
+      (ctx, s) => {
+        ctx.fillStyle = "#888888";
+        ctx.fillRect(0, 0, s, s);
+        for (let i = 0; i < 420; i++) {
+          const x = rand() * s;
+          const y = rand() * s;
+          const w = 4 + rand() * 11;
+          const h = 35 + rand() * 95;
+          const v = rand() < 0.36 ? 30 + Math.floor(rand() * 40) : 165 + Math.floor(rand() * 75);
+          ctx.fillStyle = `rgba(${v},${v},${v},0.65)`;
+          ctx.fillRect(x, y, w, h);
+          if (y + h > s) ctx.fillRect(x, y - s, w, h);
+        }
+      },
+      2,
+      2,
+      false
+    );
+    return { colorTex, bumpTex };
+  }
+  const pineBarkMaps = makeBarkPair(false);
+  const mapleBarkMaps = makeBarkPair(true);
+
   const treeLoader = new GLTFLoader();
   treeLoader.load("models/muskoka_trees.glb", (gltf) => {
     const byName = {};
@@ -1661,15 +1724,23 @@ if (canvas && stage) {
     });
 
     const dummy = new THREE.Object3D();
-    const buildInstanced = (meshName, specs, useMapleTex = false) => {
+    const buildInstanced = (meshName, specs, matMode = "none") => {
       const src = byName[meshName];
       if (!src || specs.length === 0) return;
       const mat = src.material.clone();
-      if (useMapleTex) {
+      if (matMode === "mapleLeaf") {
         mat.map = texMapleLeafAlpha;
         mat.alphaTest = 0.34;
         mat.color.setHex(0xdff2c8);
         mat.roughness = 0.82;
+        mat.needsUpdate = true;
+      } else if (matMode === "pineBark" || matMode === "mapleBark") {
+        const maps = matMode === "pineBark" ? pineBarkMaps : mapleBarkMaps;
+        mat.map = maps.colorTex;
+        mat.bumpMap = maps.bumpTex;
+        mat.bumpScale = matMode === "pineBark" ? 0.08 : 0.06;
+        mat.color.setHex(0xffffff);
+        mat.roughness = 0.92;
         mat.needsUpdate = true;
       }
       const inst = new THREE.InstancedMesh(src.geometry, mat, specs.length);
@@ -1688,13 +1759,13 @@ if (canvas && stage) {
 
     [0, 1, 2, 3].forEach((v) => {
       const pSpecs = pineSpecs.filter((s) => s.variant === v);
-      buildInstanced(`Pine${v}_Wood`, pSpecs);
+      buildInstanced(`Pine${v}_Wood`, pSpecs, "pineBark");
       buildInstanced(`Pine${v}_Foliage`, pSpecs);
     });
     [0, 1, 2].forEach((v) => {
       const mSpecs = mapleSpecs.filter((s) => s.variant === v);
-      buildInstanced(`Maple${v}_Wood`, mSpecs);
-      buildInstanced(`Maple${v}_Foliage`, mSpecs, true);
+      buildInstanced(`Maple${v}_Wood`, mSpecs, "mapleBark");
+      buildInstanced(`Maple${v}_Foliage`, mSpecs, "mapleLeaf");
     });
   });
 
