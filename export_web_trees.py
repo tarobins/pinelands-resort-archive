@@ -22,9 +22,20 @@ def make_simple_mat(name, color, roughness=0.85):
     return mat
 
 mat_pine_bark = make_simple_mat("PineBark", (0.14, 0.10, 0.07), 0.92)
-mat_pine_needle = make_simple_mat("PineNeedles", (0.06, 0.16, 0.045), 0.72)
+pine_foliage_mats = [
+    make_simple_mat("PineNeedles0", (0.055, 0.155, 0.042), 0.72),
+    make_simple_mat("PineNeedles1", (0.075, 0.185, 0.050), 0.72),
+    make_simple_mat("PineNeedles2", (0.045, 0.130, 0.038), 0.74),
+    make_simple_mat("PineNeedles3", (0.068, 0.165, 0.060), 0.72),
+]
+maple_foliage_mats = [
+    make_simple_mat("MapleLeaves0", (0.095, 0.220, 0.045), 0.70),
+    make_simple_mat("MapleLeaves1", (0.135, 0.265, 0.055), 0.70),
+    make_simple_mat("MapleLeaves2", (0.240, 0.230, 0.052), 0.70),  # late-summer gold-green
+]
+
+
 mat_maple_bark = make_simple_mat("MapleBark", (0.15, 0.13, 0.11), 0.92)
-mat_maple_leaf = make_simple_mat("MapleLeaves", (0.12, 0.25, 0.05), 0.70)
 
 
 def add_tapered_tube(bm, points, radii, rings=6, cap_end=True):
@@ -84,7 +95,7 @@ def add_3d_needle_tuft(bm, origin, dir_v, scale=1.0, rng=None):
         bm.faces.new((v0, v1, v2))
 
 
-def build_web_pine(name, seed, height):
+def build_web_pine(name, seed, height, foliage_mat):
     rng = random.Random(seed)
     wood_bm = bmesh.new()
     foliage_bm = bmesh.new()
@@ -168,30 +179,36 @@ def build_web_pine(name, seed, height):
     foliage_bm.to_mesh(f_mesh)
     foliage_bm.free()
     f_obj = bpy.data.objects.new(f"{name}_Foliage", f_mesh)
-    f_obj.data.materials.append(mat_pine_needle)
+    f_obj.data.materials.append(foliage_mat)
     bpy.context.collection.objects.link(f_obj)
 
 
 def add_3d_maple_cluster(bm, origin, dir_v, scale=1.0, rng=None):
-    """Add a 3D cluster of 14 angled diamond/lobed maple leaf blades."""
-    for _ in range(14):
-        pos = origin + Vector((rng.uniform(-0.55, 0.55), rng.uniform(-0.55, 0.55), rng.uniform(-0.35, 0.45))) * scale
+    """Add a dense 3D sprig of 24 overlapping 5-point maple leaves anchored directly to the twig."""
+    fwd0 = dir_v.normalized()
+    for k in range(24):
+        t = rng.uniform(0.0, 1.0)
+        # Anchor leaf base right along the twiglet so zero leaves float detached
+        pos = origin + fwd0 * (t * 0.55 * scale) + Vector((rng.uniform(-0.14, 0.14), rng.uniform(-0.14, 0.14), rng.uniform(-0.10, 0.12))) * scale
         yaw = rng.uniform(0, 2 * math.pi)
-        pitch = rng.uniform(-0.55, 0.75)
-        sz = rng.uniform(0.24, 0.38) * scale
+        pitch = rng.uniform(-0.45, 0.65)
+        sz = rng.uniform(0.18, 0.28) * scale
         fwd = Vector((math.cos(yaw) * math.cos(pitch), math.sin(yaw) * math.cos(pitch), math.sin(pitch))).normalized()
         side = fwd.cross(Vector((0, 0, 1)))
         if side.length < 1e-4:
             side = Vector((1, 0, 0))
         side.normalize()
-        v0 = bm.verts.new(pos)
-        v1 = bm.verts.new(pos + fwd * (sz * 0.5) - side * (sz * 0.5))
-        v2 = bm.verts.new(pos + fwd * sz)
-        v3 = bm.verts.new(pos + fwd * (sz * 0.5) + side * (sz * 0.5))
-        bm.faces.new((v0, v1, v2, v3))
+        up = side.cross(fwd).normalized()
+        # 5-point maple leaf silhouette (2 tris forming a broad lobed leaf)
+        b_v = bm.verts.new(pos)
+        ll = bm.verts.new(pos + fwd * (sz * 0.45) - side * (sz * 0.55) + up * (sz * 0.08))
+        ct = bm.verts.new(pos + fwd * sz - up * (sz * 0.06))
+        rl = bm.verts.new(pos + fwd * (sz * 0.45) + side * (sz * 0.55) + up * (sz * 0.08))
+        bm.faces.new((b_v, ll, ct))
+        bm.faces.new((b_v, ct, rl))
 
 
-def build_web_maple(name, seed, height):
+def build_web_maple(name, seed, height, foliage_mat):
     rng = random.Random(seed)
     wood_bm = bmesh.new()
     foliage_bm = bmesh.new()
@@ -203,14 +220,14 @@ def build_web_maple(name, seed, height):
     base_az = rng.uniform(0, 2 * math.pi)
     for l_i in range(5):
         az = base_az + (2 * math.pi * l_i / 5.0) + rng.uniform(-0.3, 0.3)
-        elev = rng.uniform(0.55, 1.05) if l_i < 4 else rng.uniform(1.05, 1.25)
-        l_len = height * rng.uniform(0.50, 0.66)
+        elev = rng.uniform(0.52, 1.02) if l_i < 4 else rng.uniform(1.02, 1.24)
+        l_len = height * rng.uniform(0.50, 0.64)
         d0 = Vector((math.cos(az) * math.cos(elev), math.sin(az) * math.cos(elev), math.sin(elev))).normalized()
 
         l_pts = [t_pts[-1]]
         l_rads = [0.13]
         for s in range(1, 4):
-            curve = d0 + Vector((rng.uniform(-0.15, 0.15), rng.uniform(-0.15, 0.15), 0.1))
+            curve = d0 + Vector((rng.uniform(-0.15, 0.15), rng.uniform(-0.15, 0.15), 0.08))
             l_pts.append(l_pts[-1] + curve.normalized() * (l_len / 3.0))
             l_rads.append(max(0.02, 0.13 * (1.0 - s * 0.26)))
         add_tapered_tube(wood_bm, l_pts, l_rads, rings=5, cap_end=True)
@@ -223,13 +240,21 @@ def build_web_maple(name, seed, height):
                 side_t = Vector((1, 0, 0))
             side_t.normalize()
             for sign in (-1, 1):
-                sub_dir = (tan * 0.55 + side_t * sign * 0.68 + Vector((0, 0, 0.25))).normalized()
-                sub_end = pb + sub_dir * (l_len * rng.uniform(0.28, 0.42))
-                add_tapered_tube(wood_bm, [pb, sub_end], [l_rads[s] * 0.6, 0.014], rings=4)
-                add_3d_maple_cluster(foliage_bm, pb.lerp(sub_end, 0.55), sub_dir, scale=1.05, rng=rng)
-                add_3d_maple_cluster(foliage_bm, sub_end, sub_dir, scale=1.15, rng=rng)
+                sub_dir = (tan * 0.55 + side_t * sign * 0.68 + Vector((0, 0, 0.22))).normalized()
+                sub_len = l_len * rng.uniform(0.28, 0.42)
+                sub_mid = pb + sub_dir * (sub_len * 0.5)
+                sub_end = pb + sub_dir * sub_len
+                add_tapered_tube(wood_bm, [pb, sub_mid, sub_end], [l_rads[s] * 0.6, l_rads[s] * 0.35, 0.012], rings=4)
+                # Tertiary twigs + attached leaf sprigs
+                for t_sign in (-1, 1):
+                    tw_dir = (sub_dir * 0.6 + side_t * t_sign * 0.65 + Vector((0, 0, 0.25))).normalized()
+                    tw_end = sub_mid + tw_dir * (sub_len * 0.52)
+                    add_tapered_tube(wood_bm, [sub_mid, tw_end], [0.018, 0.008], rings=4)
+                    add_3d_maple_cluster(foliage_bm, sub_mid, tw_dir, scale=1.05, rng=rng)
+                add_3d_maple_cluster(foliage_bm, sub_mid, sub_dir, scale=1.1, rng=rng)
+                add_3d_maple_cluster(foliage_bm, sub_end - sub_dir * 0.2, sub_dir, scale=1.15, rng=rng)
             if s == 3:
-                add_3d_maple_cluster(foliage_bm, pb, tan, scale=1.2, rng=rng)
+                add_3d_maple_cluster(foliage_bm, pb - tan * 0.2, tan, scale=1.2, rng=rng)
 
     w_mesh = bpy.data.meshes.new(f"{name}_Wood")
     wood_bm.to_mesh(w_mesh)
@@ -242,14 +267,17 @@ def build_web_maple(name, seed, height):
     foliage_bm.to_mesh(f_mesh)
     foliage_bm.free()
     f_obj = bpy.data.objects.new(f"{name}_Foliage", f_mesh)
-    f_obj.data.materials.append(mat_maple_leaf)
+    f_obj.data.materials.append(foliage_mat)
     bpy.context.collection.objects.link(f_obj)
 
 
-build_web_pine("Pine0", 101, 10.6)
-build_web_pine("Pine1", 202, 11.4)
-build_web_maple("Maple0", 404, 8.0)
-build_web_maple("Maple1", 505, 8.6)
+build_web_pine("Pine0", 101, 10.6, pine_foliage_mats[0])
+build_web_pine("Pine1", 202, 11.4, pine_foliage_mats[1])
+build_web_pine("Pine2", 303, 12.1, pine_foliage_mats[2])
+build_web_pine("Pine3", 707, 9.5, pine_foliage_mats[3])
+build_web_maple("Maple0", 404, 8.0, maple_foliage_mats[0])
+build_web_maple("Maple1", 505, 8.8, maple_foliage_mats[1])
+build_web_maple("Maple2", 606, 7.1, maple_foliage_mats[2])
 
 bpy.ops.export_scene.gltf(filepath=OUT_GLB, export_format="GLB", use_selection=False, export_yup=True)
 print("EXPORTED:", OUT_GLB, os.path.getsize(OUT_GLB))

@@ -1634,15 +1634,21 @@ if (canvas && stage) {
   // =========================================================================
   const pineSpecs = [];
   const mapleSpecs = [];
+  const pineTints = [0x88b878, 0x6f9e60, 0x5d8d54, 0x99c480, 0x769f6f];
 
   function addLayeredPine(x, z, scale = 1, seed = 1) {
     pineSpecs.push({
       x,
       y: getTerrainHeight(x, z) - 0.05,
       z,
-      scale: scale * 0.92,
-      rotY: ((seed * 2.39996) % (Math.PI * 2)),
-      variant: Math.abs(seed) % 2,
+      sx: scale * (0.86 + rand() * 0.24),
+      sy: scale * (0.84 + rand() * 0.28),
+      sz: scale * (0.86 + rand() * 0.24),
+      rotX: (rand() - 0.5) * 0.08,
+      rotY: ((seed * 2.39996 + rand() * 0.8) % (Math.PI * 2)),
+      rotZ: (rand() - 0.5) * 0.08,
+      variant: Math.abs(seed) % 4,
+      tint: pineTints[Math.abs(seed) % pineTints.length],
     });
   }
 
@@ -1651,9 +1657,13 @@ if (canvas && stage) {
       x,
       y: getTerrainHeight(x, z) - 0.05,
       z,
-      scale,
+      sx: scale * (0.88 + rand() * 0.24),
+      sy: scale * (0.86 + rand() * 0.24),
+      sz: scale * (0.88 + rand() * 0.24),
+      rotX: (rand() - 0.5) * 0.07,
       rotY: rand() * Math.PI * 2,
-      variant: mapleSpecs.length % 2,
+      rotZ: (rand() - 0.5) * 0.07,
+      variant: mapleSpecs.length % 3,
       tint,
     });
   }
@@ -1678,8 +1688,8 @@ if (canvas && stage) {
       const col = new THREE.Color();
       specs.forEach((sp, idx) => {
         dummy.position.set(sp.x, sp.y, sp.z);
-        dummy.rotation.set(0, sp.rotY, 0);
-        dummy.scale.setScalar(sp.scale);
+        dummy.rotation.set(sp.rotX, sp.rotY, sp.rotZ);
+        dummy.scale.set(sp.sx, sp.sy, sp.sz);
         dummy.updateMatrix();
         inst.setMatrixAt(idx, dummy.matrix);
         if (tintable && sp.tint) {
@@ -1692,14 +1702,15 @@ if (canvas && stage) {
       resortRoot.add(inst);
     };
 
-    [0, 1].forEach((v) => {
+    [0, 1, 2, 3].forEach((v) => {
       const pSpecs = pineSpecs.filter((s) => s.variant === v);
       buildInstanced(`Pine${v}_Wood`, pSpecs);
       buildInstanced(`Pine${v}_Foliage`, pSpecs);
-
+    });
+    [0, 1, 2].forEach((v) => {
       const mSpecs = mapleSpecs.filter((s) => s.variant === v);
       buildInstanced(`Maple${v}_Wood`, mSpecs);
-      buildInstanced(`Maple${v}_Foliage`, mSpecs, true);
+      buildInstanced(`Maple${v}_Foliage`, mSpecs);
     });
 
     if (raytraceMode && pathTracer) {
@@ -1724,7 +1735,12 @@ if (canvas && stage) {
     if (Math.abs(fx - 42) < 19 && Math.abs(fz + 22) < 13) continue;
     if (Math.hypot(fx + 56, fz + 58) < 12) continue;
     if (Math.hypot(fx + 58, fz + 46) < 13) continue;
-    addLayeredPine(fx, fz, 1.0 + rand() * 0.55, i);
+    if (i % 6 === 0) {
+      const mTints = [0x4b7d3b, 0x5c8f40, 0x769b3d, 0x9c7b2e];
+      addFoliageMaple(fx, fz, 0.95 + rand() * 0.4, mTints[i % mTints.length]);
+    } else {
+      addLayeredPine(fx, fz, 1.0 + rand() * 0.55, i);
+    }
   }
   // Shoreline wings east and west
   for (let i = 0; i < 24; i++) {
