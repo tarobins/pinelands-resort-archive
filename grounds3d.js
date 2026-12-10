@@ -776,19 +776,46 @@ if (canvas && stage) {
         ctx.fillRect(i * w + 1, 0, w - 2, s);
         ctx.fillStyle = "rgba(38,30,22,0.55)";
         ctx.fillRect(i * w, 0, 2, s);
-        for (let g = 0; g < 60; g++) {
-          ctx.fillStyle = "rgba(45,35,25,0.12)";
-          ctx.fillRect(i * w + 3 + ((g * 7) % (w - 6)), (g * 19) % s, 1, 18);
-        }
       }
-      // Subtle horizontal plank end-joints
-      ctx.fillStyle = "rgba(35,28,20,0.4)";
-      ctx.fillRect(0, 170, s, 2);
-      ctx.fillRect(0, 340, s, 2);
     },
     1,
-    4
+    5
   );
+  // Perspective-rectified photo crop of the real weathered dock planks from fb-22-dock-motorboats-tower.jpg
+  {
+    const dockImg = new Image();
+    dockImg.crossOrigin = "anonymous";
+    dockImg.onload = () => {
+      const c = texDockPlanks.image;
+      const ctx = c.getContext("2d");
+      const s = c.width;
+      const halfH = s / 2;
+      const iw = dockImg.width;
+      const ih = dockImg.height;
+      // Sample clean unobstructed plank region (y=0.71..0.83 from top, x=0.26..0.62)
+      // Rectify slight perspective convergence strip-by-strip so planks run straight along the pier
+      const strips = 32;
+      for (let i = 0; i < strips; i++) {
+        const t = i / strips;
+        const sy = ih * (0.71 + t * 0.12);
+        const sh = Math.max(1, (ih * 0.12) / strips);
+        // Top of crop (t=0) is slightly narrower in perspective than bottom (t=1)
+        const sx = iw * (0.295 - t * 0.035);
+        const sw = iw * (0.31 + t * 0.065);
+        const dy = t * halfH;
+        const dh = halfH / strips + 1;
+        ctx.drawImage(dockImg, sx, sy, sw, sh, 0, dy, s, dh);
+      }
+      // Mirror vertically into bottom half for a seamless lengthwise repeat
+      ctx.save();
+      ctx.translate(0, s);
+      ctx.scale(1, -1);
+      ctx.drawImage(c, 0, 0, s, halfH, 0, 0, s, halfH);
+      ctx.restore();
+      texDockPlanks.needsUpdate = true;
+    };
+    dockImg.src = "images/fb/fb-22-dock-motorboats-tower.jpg";
+  }
   const matDockPlank = new THREE.MeshStandardMaterial({
     map: texDockPlanks,
     bumpMap: texDockPlanks,

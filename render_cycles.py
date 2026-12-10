@@ -133,7 +133,7 @@ mat_red_shingle = make_photo_crop_mat(
 )
 mat_dock_planks = make_photo_crop_mat(
     "DockPlanksPhoto", "images/fb/fb-22-dock-motorboats-tower.jpg",
-    0.08, 0.16, 0.14, 0.10, roughness=0.82, bump_strength=0.28, repeat=(2, 6)
+    0.26, 0.17, 0.36, 0.12, roughness=0.82, bump_strength=0.28, repeat=(1, 6)
 )
 mat_cedar = make_photo_crop_mat(
     "CedarSidingPhoto", "images/pinelands-postcard-collage.jpg",
