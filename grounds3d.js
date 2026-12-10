@@ -8,7 +8,6 @@ const canvas = document.getElementById("pinelands3dCanvas");
 const stage = document.getElementById("model3dStage");
 const hudBox = document.getElementById("model3dHud");
 const exportBtn = document.getElementById("exportGlbBtn");
-const raytraceBtn = document.getElementById("raytraceToggleBtn");
 
 if (canvas && stage) {
   const scene = new THREE.Scene();
@@ -458,23 +457,6 @@ if (canvas && stage) {
   water.rotation.x = -Math.PI / 2;
   water.position.set(0, -0.35, 160);
   scene.add(water);
-
-  // Path-tracer-compatible Lake Joseph water plane (swapped in during Raytrace Mode)
-  const ptWaterMat = new THREE.MeshPhysicalMaterial({
-    color: 0x1e4246,
-    roughness: 0.04,
-    metalness: 0.0,
-    ior: 1.333,
-    transmission: 0.82,
-    thickness: 1.5,
-    normalMap: makeWaterNormalTexture(256),
-    normalScale: new THREE.Vector2(0.16, 0.16),
-  });
-  const ptWater = new THREE.Mesh(waterGeo, ptWaterMat);
-  ptWater.rotation.x = -Math.PI / 2;
-  ptWater.position.set(0, -0.35, 160);
-  ptWater.visible = false;
-  scene.add(ptWater);
 
   // Root group for GLTF export
   const resortRoot = new THREE.Group();
@@ -1712,10 +1694,6 @@ if (canvas && stage) {
       buildInstanced(`Maple${v}_Wood`, mSpecs);
       buildInstanced(`Maple${v}_Foliage`, mSpecs);
     });
-
-    if (raytraceMode && pathTracer) {
-      pathTracer.setScene(scene, camera);
-    }
   });
 
   // Hero foreground & resort-grounds trees (clear central view corridor to Main Lodge, cluster pines on right of central lawn as in photo!)
@@ -1900,65 +1878,7 @@ if (canvas && stage) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
-    if (pathTracer) pathTracer.updateCamera();
   });
-
-  // --- Hybrid Progressive Path Tracer ("Raytrace Mode" Toggle) ---
-  let raytraceMode = false;
-  let pathTracer = null;
-  let ptLoading = false;
-
-  controls.addEventListener("change", () => {
-    if (raytraceMode && pathTracer) pathTracer.updateCamera();
-  });
-
-  if (raytraceBtn) {
-    raytraceBtn.addEventListener("click", async () => {
-      if (ptLoading) return;
-      if (!raytraceMode) {
-        if (!pathTracer) {
-          ptLoading = true;
-          raytraceBtn.textContent = "Loading Raytracer…";
-          try {
-            const { WebGLPathTracer } = await import("three-gpu-pathtracer");
-            pathTracer = new WebGLPathTracer(renderer);
-            pathTracer.renderDelay = 120;
-            pathTracer.fadeDuration = 350;
-            pathTracer.tiles.set(2, 2);
-            pathTracer.bounces = 4;
-            scene.remove(water);
-            ptWater.visible = true;
-            pathTracer.setScene(scene, camera);
-          } catch (err) {
-            console.warn("WebGLPathTracer unavailable:", err);
-            if (!water.parent) scene.add(water);
-            ptWater.visible = false;
-            const msg = err && (err.stack || err.message) ? String(err.stack || err.message).split("\n").slice(0, 2).join(" | ") : String(err);
-            if (hudBox) hudBox.textContent = `Raytrace Mode unavailable (${msg}) — using 60 FPS WebGL view.`;
-            raytraceBtn.textContent = "Raytrace Mode";
-            ptLoading = false;
-            return;
-          }
-          ptLoading = false;
-        } else {
-          scene.remove(water);
-          ptWater.visible = true;
-          pathTracer.setScene(scene, camera);
-        }
-        raytraceMode = true;
-        raytraceBtn.classList.add("active");
-        raytraceBtn.textContent = "Raytrace: ON";
-        if (hudBox) hudBox.textContent = "Progressive GPU Raytracing active — pause orbiting to resolve reflections & bounce light.";
-      } else {
-        raytraceMode = false;
-        ptWater.visible = false;
-        if (!water.parent) scene.add(water);
-        raytraceBtn.classList.remove("active");
-        raytraceBtn.textContent = "Raytrace Mode";
-        if (hudBox) hudBox.textContent = "Drag to orbit · Right-drag to pan · Scroll to zoom · Click any building to inspect";
-      }
-    });
-  }
 
   const clock = new THREE.Clock();
   function animate() {
@@ -1966,28 +1886,21 @@ if (canvas && stage) {
     const dt = clock.getDelta();
     const t = clock.elapsedTime;
 
-    if (!raytraceMode) {
-      water.material.uniforms["time"].value += dt * 0.5;
-      sailboat.position.y = Math.sin(t * 1.4) * 0.08;
-      sailboat.rotation.z = Math.sin(t * 1.1) * 0.035;
-      raft.position.y = -0.1 + Math.cos(t * 1.2) * 0.05;
-    }
+    water.material.uniforms["time"].value += dt * 0.5;
+    sailboat.position.y = Math.sin(t * 1.4) * 0.08;
+    sailboat.rotation.z = Math.sin(t * 1.1) * 0.035;
+    raft.position.y = -0.1 + Math.cos(t * 1.2) * 0.05;
 
     if (camAnim) {
       camAnim.t = Math.min(1, camAnim.t + 0.035);
       const ease = 1 - Math.pow(1 - camAnim.t, 3);
       camera.position.lerpVectors(camAnim.fromPos, camAnim.toPos, ease);
       controls.target.lerpVectors(camAnim.fromTarget, camAnim.toTarget, ease);
-      if (raytraceMode && pathTracer) pathTracer.updateCamera();
       if (camAnim.t >= 1) camAnim = null;
     }
 
     controls.update();
-    if (raytraceMode && pathTracer) {
-      pathTracer.renderSample();
-    } else {
-      renderer.render(scene, camera);
-    }
+    renderer.render(scene, camera);
   }
   animate();
 }
