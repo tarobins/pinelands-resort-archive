@@ -838,8 +838,9 @@ if (canvas && stage) {
   const dockGroup = new THREE.Group();
   const pierStartZ = shorelineZ(-42) - 1;
   const pierLen = 25;
-  const mainPier = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.32, pierLen), matDockPlank);
-  mainPier.position.set(-42, 0.44, pierStartZ + pierLen / 2);
+  const pierBodyLen = pierLen - 1.9;
+  const mainPier = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.32, pierBodyLen), matDockPlank);
+  mainPier.position.set(-42, 0.44, pierStartZ + pierBodyLen / 2);
   mainPier.castShadow = true;
   mainPier.receiveShadow = true;
   dockGroup.add(mainPier);
