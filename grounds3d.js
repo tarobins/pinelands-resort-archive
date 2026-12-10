@@ -1661,26 +1661,28 @@ if (canvas && stage) {
     });
 
     const dummy = new THREE.Object3D();
-    const buildInstanced = (meshName, specs, tintable = false) => {
+    const buildInstanced = (meshName, specs, useMapleTex = false) => {
       const src = byName[meshName];
       if (!src || specs.length === 0) return;
-      const inst = new THREE.InstancedMesh(src.geometry, src.material.clone(), specs.length);
+      const mat = src.material.clone();
+      if (useMapleTex) {
+        mat.map = texMapleLeafAlpha;
+        mat.alphaTest = 0.34;
+        mat.color.setHex(0xdff2c8);
+        mat.roughness = 0.82;
+        mat.needsUpdate = true;
+      }
+      const inst = new THREE.InstancedMesh(src.geometry, mat, specs.length);
       inst.castShadow = true;
       inst.receiveShadow = true;
-      const col = new THREE.Color();
       specs.forEach((sp, idx) => {
         dummy.position.set(sp.x, sp.y, sp.z);
         dummy.rotation.set(sp.rotX, sp.rotY, sp.rotZ);
         dummy.scale.set(sp.sx, sp.sy, sp.sz);
         dummy.updateMatrix();
         inst.setMatrixAt(idx, dummy.matrix);
-        if (tintable && sp.tint) {
-          col.setHex(sp.tint);
-          inst.setColorAt(idx, col);
-        }
       });
       inst.instanceMatrix.needsUpdate = true;
-      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
       resortRoot.add(inst);
     };
 
@@ -1692,7 +1694,7 @@ if (canvas && stage) {
     [0, 1, 2].forEach((v) => {
       const mSpecs = mapleSpecs.filter((s) => s.variant === v);
       buildInstanced(`Maple${v}_Wood`, mSpecs);
-      buildInstanced(`Maple${v}_Foliage`, mSpecs);
+      buildInstanced(`Maple${v}_Foliage`, mSpecs, true);
     });
   });
 
