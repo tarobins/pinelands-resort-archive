@@ -2,6 +2,12 @@ import bpy
 import math
 import os
 import random
+import sys
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+if BASE_DIR not in sys.path:
+    sys.path.insert(0, BASE_DIR)
+from muskoka_trees import init_tree_variants
 
 # Clear default scene
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -30,7 +36,6 @@ scene.render.image_settings.file_format = "PNG"
 scene.view_settings.view_transform = "AgX" if "AgX" in [i.identifier for i in scene.view_settings.bl_rna.properties["view_transform"].enum_items] else "Filmic"
 scene.view_settings.exposure = -3.3
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.path.join(BASE_DIR, "images", "renders")
 os.makedirs(OUT_DIR, exist_ok=True)
 
@@ -352,7 +357,7 @@ for dx in [-6.8, -5.0, 6.4, 8.4]:
     add_gable("RoofDormerCap", 1.4, 0.7, 1.85, (dx, 10.12, 3.9), mat_red_shingle, align_ew=False, parent=lodge_root)
     add_box("RoofDormerWin", (0.78, 0.95, 0.1), (dx, 9.45, 4.71), mat_glass, parent=lodge_root)
 
-# Central Sunroom + King-Post Gable + Veranda + Awning + Stairs
+# Central Sunroom + King-Post Gable + Veranda + Half-Barrel Awning + Stairs + Railings
 add_box("CenterSunroom", (3.5, 2.2, 2.2), (-2.6, 4.9, 5.4), mat_trim, parent=lodge_root)
 add_box("CenterSunWin", (3.0, 1.45, 0.14), (-2.6, 5.0, 6.52), mat_glass, parent=lodge_root)
 add_gable("CenterGableRed", 4.3, 1.65, 2.6, (-2.6, 6.0, 5.4), mat_red_shingle, align_ew=False, parent=lodge_root)
@@ -370,13 +375,72 @@ while wx <= 11.4:
 
 for wx2 in [-14.2, -9.8, -8.0, -6.2, 4.0, 6.2, 8.2, 10.6]:
     wz2 = 5.15 if wx2 in (-9.8, 4.0, 10.6) else 5.02
-    add_box("W2", (0.95, 1.45, 0.14), (wx2, 5.5, wz2), mat_glass, parent=lodge_root)
+    add_box("W2Frame", (1.12, 1.62, 0.10), (wx2, 5.5, wz2 - 0.02), mat_trim, parent=lodge_root)
+    add_box("W2", (0.92, 1.42, 0.14), (wx2, 5.5, wz2), mat_glass, parent=lodge_root)
 
-add_cyl("Awning", 1.45, 1.45, 2.2, (-2.6, 3.25, 8.6), mat_yellow, verts=16, rot=(math.pi / 2, 0, 0), parent=lodge_root)
-add_box("RedDoor", (1.9, 2.2, 0.15), (-2.6, 2.45, 8.44), mat_red_shingle, parent=lodge_root)
+# True Half-Barrel Yellow Entrance Awning (arched top, flat bottom at y=3.15)
+import bmesh as _bm
+aw_mesh = bpy.data.meshes.new("HalfBarrelAwning")
+aw_bm = _bm.new()
+aw_w, aw_r, aw_d = 1.10, 0.95, 1.25  # half-width, arch height, forward projection
+n_arc = 14
+back_ring = [aw_bm.verts.new((-aw_w * math.cos(math.pi * i / n_arc), 0.0, aw_r * math.sin(math.pi * i / n_arc))) for i in range(n_arc + 1)]
+front_ring = [aw_bm.verts.new((-aw_w * math.cos(math.pi * i / n_arc), -aw_d, aw_r * math.sin(math.pi * i / n_arc))) for i in range(n_arc + 1)]
+for i in range(n_arc):
+    aw_bm.faces.new((back_ring[i], back_ring[i + 1], front_ring[i + 1], front_ring[i]))
+aw_bm.faces.new(front_ring)
+aw_bm.faces.new(list(reversed(back_ring)))
+aw_bm.faces.new((back_ring[0], front_ring[0], front_ring[-1], back_ring[-1]))
+aw_bm.to_mesh(aw_mesh)
+aw_bm.free()
+for p in aw_mesh.polygons:
+    p.use_smooth = True
+aw_obj = bpy.data.objects.new("Awning", aw_mesh)
+bpy.context.collection.objects.link(aw_obj)
+aw_obj.location = t2b(-2.6, 3.10, 8.42)
+aw_obj.data.materials.append(mat_yellow)
+aw_obj.parent = lodge_root
+
+# Black Wrought-Iron Carriage Lanterns flanking the yellow awning
+for lx in [-4.05, -1.15]:
+    add_box("LanternBody", (0.22, 0.34, 0.22), (lx, 3.55, 8.54), mat_yellow, parent=lodge_root)
+    add_cyl("LanternCap", 0.20, 0.02, 0.18, (lx, 3.80, 8.54), mat_iron, verts=4, rot=(0, 0, math.pi / 4), parent=lodge_root)
+
+# Red Double Doors with Glass Panes
+add_box("RedDoor", (1.95, 2.2, 0.15), (-2.6, 2.45, 8.44), mat_red_shingle, parent=lodge_root)
+for ddx in [-3.05, -2.15]:
+    add_box("DoorGlass", (0.55, 1.45, 0.18), (ddx, 2.55, 8.45), mat_glass, parent=lodge_root)
+
+# Solid Raised Front Landing + Under-Skirt + White Railings
+add_box("LandingUnder", (4.4, 1.2, 2.4), (-2.6, 0.6, 9.6), mat_dark_skirt, parent=lodge_root)
 add_box("FrontLanding", (4.6, 0.24, 2.6), (-2.6, 1.28, 9.6), mat_deck, parent=lodge_root)
+add_box("LandRailTop", (4.6, 0.12, 0.12), (-2.6, 2.15, 10.82), mat_trim, parent=lodge_root)
+add_box("LandRailMid", (4.6, 0.08, 0.08), (-2.6, 1.72, 10.82), mat_trim, parent=lodge_root)
+for px in [-4.8, -3.3, -1.8, -0.4]:
+    add_box("LandPost", (0.14, 0.96, 0.14), (px, 1.75, 10.82), mat_trim, parent=lodge_root)
+
+# 5 Solid-Backed Wooden Stairs Descending Left + Angled White Handrails
 for s in range(5):
-    add_box("Stair", (0.46, 0.22, 2.2), (-5.05 - s * 0.42, 1.12 - s * 0.22, 9.6), mat_deck, parent=lodge_root)
+    tread_h = 1.12 - s * 0.22
+    add_box("StairRiser", (0.44, max(0.22, tread_h), 2.14), (-5.05 - s * 0.42, tread_h / 2.0, 9.6), mat_dark_skirt, parent=lodge_root)
+    add_box("Stair", (0.48, 0.14, 2.24), (-5.05 - s * 0.42, tread_h + 0.04, 9.6), mat_deck, parent=lodge_root)
+for rz in [8.55, 10.65]:
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=t2b(-5.95, 1.52, rz))
+    sr = bpy.context.active_object
+    sr.scale = (2.4, 0.1, 0.1)
+    sr.rotation_euler = (0, -0.46, 0)
+    sr.data.materials.append(mat_trim)
+    sr.parent = lodge_root
+    add_box("StairBotPost", (0.12, 0.9, 0.12), (-7.0, 0.48, rz), mat_trim, parent=lodge_root)
+
+# Full-Facade Veranda Railing Posts & Top Rail
+add_box("VerandaRailTop", (27.0, 0.1, 0.12), (-0.8, 1.95, 8.55), mat_trim, parent=lodge_root)
+px = -14.0
+while px <= 12.0:
+    if abs(px + 2.6) >= 2.3:
+        add_box("VerandaPost", (0.08, 0.72, 0.08), (px, 1.6, 8.55), mat_trim, parent=lodge_root)
+    px += 2.0
+
 for cx in [-5.5, 7.0]:
     add_box("Chimney", (0.95, 3.0, 0.95), (cx, 10.6, -1.2), mat_brick, parent=lodge_root)
 
@@ -474,23 +538,33 @@ for rx, rz, rs in [(-56, 10, 3.4), (54, 9, 3.8)]:
     rk.scale = (1.4, 1.1, 0.5)
     rk.data.materials.append(mat_granite)
 
-# --- Muskoka White Pines & Maples ---
+# --- Realistic Muskoka White Pines & Sugar Maples (Collection Instances) ---
+pine_cols, maple_cols = init_tree_variants(scene)
+_tree_rng = random.Random(77)
+
 def add_pine(x, z, s=1.0):
     y = terrain_h(x, z)
-    add_cyl("Trunk", 0.35 * s, 0.16 * s, 7.6 * s, (x, y + 3.8 * s, z), mat_bark, verts=6)
-    for i in range(6):
-        t = i / 5.0
-        cy = y + (3.4 + t * 5.4) * s
-        rad = (2.8 - t * 1.7) * s
-        add_cyl("Bough", rad, 0.05, (2.3 - t * 0.5) * s, (x, cy, z), mat_pine, verts=9)
+    col = _tree_rng.choice(pine_cols)
+    inst = bpy.data.objects.new(f"PineInst_{len(bpy.data.objects)}", None)
+    inst.instance_type = "COLLECTION"
+    inst.instance_collection = col
+    inst.location = t2b(x, y - 0.05, z)
+    inst.rotation_euler = (0, 0, _tree_rng.uniform(0, 2 * math.pi))
+    sc = s * _tree_rng.uniform(0.94, 1.08)
+    inst.scale = (sc, sc, sc)
+    bpy.context.collection.objects.link(inst)
 
 def add_maple(x, z, s=1.0):
     y = terrain_h(x, z)
-    add_cyl("MTrunk", 0.32 * s, 0.18 * s, 4.2 * s, (x, y + 2.1 * s, z), mat_bark, verts=7)
-    for ox, oy, oz, r in [(0, 5.2, 0, 2.0), (-1.1, 4.7, 0.5, 1.5), (1.0, 4.8, -0.4, 1.6)]:
-        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=r * s, location=t2b(x + ox * s, y + oy * s, z + oz * s))
-        lf = bpy.context.active_object
-        lf.data.materials.append(mat_maple)
+    col = _tree_rng.choice(maple_cols)
+    inst = bpy.data.objects.new(f"MapleInst_{len(bpy.data.objects)}", None)
+    inst.instance_type = "COLLECTION"
+    inst.instance_collection = col
+    inst.location = t2b(x, y - 0.05, z)
+    inst.rotation_euler = (0, 0, _tree_rng.uniform(0, 2 * math.pi))
+    sc = s * _tree_rng.uniform(0.94, 1.08)
+    inst.scale = (sc, sc, sc)
+    bpy.context.collection.objects.link(inst)
 
 for px, pz, ps in [
     (-51, 5, 1.25), (-45, 7, 1.1), (-34, 4, 1.2), (-24, 2, 1.25),
@@ -501,7 +575,7 @@ for px, pz, ps in [
     add_pine(px, pz, ps)
 
 random.seed(42)
-for _ in range(75):
+for i_f in range(75):
     fx = random.uniform(-110, 110)
     fz = random.uniform(-92, -28)
     if abs(fx - 14) < 22 and abs(fz + 28) < 13:
@@ -510,7 +584,10 @@ for _ in range(75):
         continue
     if math.hypot(fx + 56, fz + 58) < 12 or math.hypot(fx + 58, fz + 46) < 13:
         continue
-    add_pine(fx, fz, random.uniform(0.95, 1.45))
+    if i_f % 7 == 0:
+        add_maple(fx, fz, random.uniform(0.95, 1.30))
+    else:
+        add_pine(fx, fz, random.uniform(0.95, 1.45))
 
 for mx, mz, ms in [(-12, 6, 1.1), (-3, 5, 1.05), (18.5, -16.5, 0.95), (48, 7, 1.0)]:
     add_maple(mx, mz, ms)
@@ -535,7 +612,7 @@ def aim_camera(pos_three, target_three):
 
 views = [
     ("cycles-aerial.png", (-18, 40, 74), (0, 2.5, -18), 32),
-    ("cycles-lodge.png", (11, 9.5, 4.5), (13, 6.0, -25), 32),
+    ("cycles-lodge.png", (8.5, 9.2, 2.5), (13, 6.4, -25), 28),
     ("cycles-dock.png", (-44, 9.5, 56), (-26, 1.8, 16), 34),
 ]
 

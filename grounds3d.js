@@ -7,6 +7,7 @@ const canvas = document.getElementById("pinelands3dCanvas");
 const stage = document.getElementById("model3dStage");
 const hudBox = document.getElementById("model3dHud");
 const exportBtn = document.getElementById("exportGlbBtn");
+const raytraceBtn = document.getElementById("raytraceToggleBtn");
 
 if (canvas && stage) {
   const scene = new THREE.Scene();
@@ -345,21 +346,70 @@ if (canvas && stage) {
     1
   );
 
-  // Alpha-tested foliage card texture for organic Muskoka pine & maple canopies
-  const texFoliageAlpha = makeCanvasTexture(
+  // Botanical alpha-tested foliage textures: Muskoka White Pine needle sprays & Sugar Maple leaf clusters
+  const texPineNeedleAlpha = makeCanvasTexture(
     256,
     (ctx, s) => {
       ctx.clearRect(0, 0, s, s);
-      for (let i = 0; i < 240; i++) {
-        const angle = rand() * Math.PI * 2;
-        const dist = Math.pow(rand(), 0.65) * (s * 0.42);
-        const x = s / 2 + Math.cos(angle) * dist;
-        const y = s / 2 + Math.sin(angle) * dist;
-        const r = 10 + rand() * 18;
-        ctx.fillStyle = `rgb(${28 + Math.floor(rand() * 26)}, ${65 + Math.floor(rand() * 44)}, ${32 + Math.floor(rand() * 24)})`;
+      // Central woody twiglet
+      ctx.strokeStyle = "#4c3624";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(s * 0.5, s * 0.94);
+      ctx.quadraticCurveTo(s * 0.49, s * 0.52, s * 0.5, s * 0.14);
+      ctx.stroke();
+
+      // Radiating 5-needle Pinus strobus fascicles
+      for (let i = 0; i < 190; i++) {
+        const t = 0.10 + rand() * 0.82;
+        const ox = s * 0.5 + (rand() - 0.5) * 14;
+        const oy = s * (0.90 - t * 0.74);
+        const ang = -Math.PI / 2 + (rand() - 0.5) * 2.15;
+        const len = (24 + rand() * 34) * (1.0 - t * 0.25);
+        const g = 75 + Math.floor(rand() * 70);
+        ctx.strokeStyle = `rgb(${Math.floor(g * 0.42)}, ${g}, ${Math.floor(g * 0.34)})`;
+        ctx.lineWidth = 1.6 + rand() * 1.1;
         ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.moveTo(ox, oy);
+        ctx.lineTo(ox + Math.cos(ang) * len, oy + Math.sin(ang) * len);
+        ctx.stroke();
+      }
+    },
+    1,
+    1
+  );
+
+  const texMapleLeafAlpha = makeCanvasTexture(
+    256,
+    (ctx, s) => {
+      ctx.clearRect(0, 0, s, s);
+      for (let i = 0; i < 110; i++) {
+        const angle = rand() * Math.PI * 2;
+        const dist = Math.pow(rand(), 0.62) * (s * 0.40);
+        const cx = s * 0.5 + Math.cos(angle) * dist;
+        const cy = s * 0.5 + Math.sin(angle) * dist;
+        const r = 11 + rand() * 14;
+        const rot = rand() * Math.PI * 2;
+        const g = 92 + Math.floor(rand() * 72);
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(rot);
+        ctx.fillStyle = `rgb(${Math.floor(g * 0.55)}, ${g}, ${Math.floor(g * 0.32)})`;
+        // 5-point maple leaf silhouette
+        ctx.beginPath();
+        ctx.moveTo(0, -r);
+        ctx.lineTo(r * 0.32, -r * 0.35);
+        ctx.lineTo(r * 0.95, -r * 0.22);
+        ctx.lineTo(r * 0.45, r * 0.22);
+        ctx.lineTo(r * 0.65, r * 0.85);
+        ctx.lineTo(0, r * 0.45);
+        ctx.lineTo(-r * 0.65, r * 0.85);
+        ctx.lineTo(-r * 0.45, r * 0.22);
+        ctx.lineTo(-r * 0.95, -r * 0.22);
+        ctx.lineTo(-r * 0.32, -r * 0.35);
+        ctx.closePath();
         ctx.fill();
+        ctx.restore();
       }
     },
     1,
@@ -402,6 +452,23 @@ if (canvas && stage) {
   water.rotation.x = -Math.PI / 2;
   water.position.set(0, -0.35, 160);
   scene.add(water);
+
+  // Path-tracer-compatible Lake Joseph water plane (swapped in during Raytrace Mode)
+  const ptWaterMat = new THREE.MeshPhysicalMaterial({
+    color: 0x1e4246,
+    roughness: 0.04,
+    metalness: 0.0,
+    ior: 1.333,
+    transmission: 0.82,
+    thickness: 1.5,
+    normalMap: makeWaterNormalTexture(256),
+    normalScale: new THREE.Vector2(0.16, 0.16),
+  });
+  const ptWater = new THREE.Mesh(waterGeo, ptWaterMat);
+  ptWater.rotation.x = -Math.PI / 2;
+  ptWater.position.set(0, -0.35, 160);
+  ptWater.visible = false;
+  scene.add(ptWater);
 
   // Root group for GLTF export
   const resortRoot = new THREE.Group();
@@ -1557,83 +1624,125 @@ if (canvas && stage) {
   resortRoot.add(swings);
 
   // =========================================================================
-  // LUSH INSTANCED MUSKOKA FOREST (150+ Layered Pine & Maple Foliage Trees)
+  // LUSH MUSKOKA WHITE PINES & SUGAR MAPLES (Branched + Botanical Foliage)
   // =========================================================================
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x453022, roughness: 0.95 });
-  const foliageCardMat = new THREE.MeshStandardMaterial({
-    map: texFoliageAlpha,
-    alphaTest: 0.35,
-    side: THREE.DoubleSide,
-    roughness: 0.9,
-  });
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x453224, roughness: 0.94 });
+  const pineMats = [0x6e9a62, 0x5c8852, 0x7ba86c].map(
+    (c) =>
+      new THREE.MeshStandardMaterial({
+        color: c,
+        map: texPineNeedleAlpha,
+        alphaTest: 0.24,
+        side: THREE.DoubleSide,
+        roughness: 0.85,
+      })
+  );
+  const pineCardGeo = new THREE.PlaneGeometry(1, 1);
+  const mapleCardGeo = new THREE.PlaneGeometry(1, 1);
 
   function addLayeredPine(x, z, scale = 1, seed = 1) {
     const tree = new THREE.Group();
     const y = getTerrainHeight(x, z);
     tree.position.set(x, y, z);
 
-    const trunkH = 7.6 * scale;
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * scale, 0.38 * scale, trunkH, 6), trunkMat);
+    const trunkH = 9.4 * scale;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11 * scale, 0.34 * scale, trunkH, 7), trunkMat);
     trunk.position.y = trunkH / 2;
+    trunk.rotation.z = Math.sin(seed * 1.7) * 0.035;
     trunk.castShadow = true;
     tree.add(trunk);
 
-    const pineShades = [0x1c4028, 0x234c30, 0x2c5a38];
-    const mat = new THREE.MeshStandardMaterial({
-      color: pineShades[seed % pineShades.length],
-      map: texFoliageAlpha,
-      alphaTest: 0.32,
-      side: THREE.DoubleSide,
-      roughness: 0.92,
+    const mat = pineMats[Math.abs(seed) % pineMats.length];
+    const tiers = [0.40, 0.50, 0.60, 0.70, 0.79, 0.88, 0.96];
+    tiers.forEach((wt, ti) => {
+      const u = (wt - 0.38) / 0.62;
+      const profile = (1.0 - u * 0.72) * (0.8 + 0.4 * Math.sin(Math.min(1, u * 2.1) * Math.PI * 0.5));
+      const nBranches = wt < 0.85 ? 4 : 3;
+      const baseAz = seed * 1.9 + ti * 1.1;
+      for (let b = 0; b < nBranches; b++) {
+        const az = baseAz + (b * Math.PI * 2) / nBranches + Math.sin(seed + ti + b) * 0.25;
+        const bLen = (1.1 + 2.3 * profile) * scale;
+        const by = wt * trunkH;
+
+        // Woody horizontal-to-upturned bough
+        const bough = new THREE.Mesh(new THREE.BoxGeometry(bLen, 0.08 * scale, 0.08 * scale), trunkMat);
+        bough.position.set(Math.cos(az) * (bLen * 0.45), by + 0.1 * scale, Math.sin(az) * (bLen * 0.45));
+        bough.rotation.y = -az;
+        bough.rotation.z = 0.08;
+        bough.castShadow = true;
+        tree.add(bough);
+
+        // Crossed feathery needle-spray cards at outer half & tip
+        [0.55, 0.92].forEach((bt) => {
+          const cx = Math.cos(az) * (bLen * bt);
+          const cz = Math.sin(az) * (bLen * bt);
+          const cy = by + bt * 0.22 * scale;
+          const sz = (1.35 + profile * 0.75) * scale;
+          for (let a = 0; a < 2; a++) {
+            const card = new THREE.Mesh(pineCardGeo, mat);
+            card.scale.set(sz, sz, 1);
+            card.position.set(cx, cy, cz);
+            card.rotation.y = -az + (a === 0 ? 0.35 : -0.35) + Math.PI / 2;
+            card.rotation.x = a === 0 ? 0.45 : -0.45;
+            card.castShadow = true;
+            tree.add(card);
+          }
+        });
+      }
     });
 
-    for (let i = 0; i < 6; i++) {
-      const t = i / 5;
-      const cy = (3.4 + t * 5.4) * scale;
-      const rad = (2.8 - t * 1.7) * scale;
-      const bough = new THREE.Mesh(new THREE.ConeGeometry(rad, (2.2 - t * 0.5) * scale, 9, 1, true), mat);
-      bough.position.set(
-        Math.sin(seed * 3 + i) * 0.25 * scale,
-        cy,
-        Math.cos(seed * 5 + i) * 0.25 * scale
-      );
-      bough.rotation.y = i * 0.9 + seed;
-      bough.castShadow = true;
-      tree.add(bough);
+    // Crown leader tuft
+    for (let a = 0; a < 2; a++) {
+      const topCard = new THREE.Mesh(pineCardGeo, mat);
+      topCard.scale.set(1.65 * scale, 1.65 * scale, 1);
+      topCard.position.set(0, trunkH + 0.35 * scale, 0);
+      topCard.rotation.y = a * (Math.PI / 2) + seed;
+      topCard.castShadow = true;
+      tree.add(topCard);
     }
     resortRoot.add(tree);
   }
 
-  function addFoliageMaple(x, z, scale = 1, tint = 0x4b7d3b) {
+  function addFoliageMaple(x, z, scale = 1, tint = 0x5d9442) {
     const tree = new THREE.Group();
     const y = getTerrainHeight(x, z);
     tree.position.set(x, y, z);
 
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2 * scale, 0.35 * scale, 4.2 * scale, 7), trunkMat);
-    trunk.position.y = 2.1 * scale;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * scale, 0.32 * scale, 3.2 * scale, 7), trunkMat);
+    trunk.position.y = 1.6 * scale;
     trunk.castShadow = true;
     tree.add(trunk);
 
     const mat = new THREE.MeshStandardMaterial({
       color: tint,
-      map: texFoliageAlpha,
-      alphaTest: 0.36,
+      map: texMapleLeafAlpha,
+      alphaTest: 0.28,
       side: THREE.DoubleSide,
-      roughness: 0.88,
+      roughness: 0.85,
     });
 
-    // Crossed leafy foliage planes (billboard canopy cluster, looks far more organic than clay spheres!)
+    // 4 forked ascending limbs + crossed Sugar Maple leaf clusters
     [
-      [0, 5.2, 0, 4.8],
-      [-1.0, 4.7, 0.5, 3.6],
-      [1.0, 4.8, -0.4, 3.8],
-      [0.2, 5.9, 0.3, 3.4],
-    ].forEach(([ox, oy, oz, size], idx) => {
+      [0, 1.0, 0, 3.6],
+      [-1.1, 0.9, 0.6, 3.0],
+      [1.1, 0.95, -0.5, 3.1],
+      [0.3, 1.15, 0.8, 2.8],
+      [-0.4, 1.1, -0.9, 2.8],
+    ].forEach(([lx, ly, lz, size], idx) => {
+      const limbLen = Math.hypot(lx, ly + 1.5, lz) * scale;
+      const limb = new THREE.Mesh(new THREE.CylinderGeometry(0.06 * scale, 0.11 * scale, limbLen, 5), trunkMat);
+      limb.position.set(lx * 0.55 * scale, (2.7 + ly * 0.7) * scale, lz * 0.55 * scale);
+      limb.rotation.z = -lx * 0.38;
+      limb.rotation.x = lz * 0.38;
+      limb.castShadow = true;
+      tree.add(limb);
+
       for (let a = 0; a < 2; a++) {
-        const card = new THREE.Mesh(new THREE.PlaneGeometry(size * scale, size * scale), mat);
-        card.position.set(ox * scale, oy * scale, oz * scale);
-        card.rotation.y = a * (Math.PI / 2) + idx * 0.6;
-        card.rotation.x = (a === 0 ? 0.15 : -0.15);
+        const card = new THREE.Mesh(mapleCardGeo, mat);
+        card.scale.set(size * scale, size * scale, 1);
+        card.position.set(lx * 1.15 * scale, (3.9 + ly * 1.15) * scale, lz * 1.15 * scale);
+        card.rotation.y = a * (Math.PI / 2) + idx * 0.65;
+        card.rotation.x = a === 0 ? 0.25 : -0.25;
         card.castShadow = true;
         tree.add(card);
       }
@@ -1818,7 +1927,62 @@ if (canvas && stage) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
+    if (pathTracer) pathTracer.updateCamera();
   });
+
+  // --- Hybrid Progressive Path Tracer ("Raytrace Mode" Toggle) ---
+  let raytraceMode = false;
+  let pathTracer = null;
+  let ptLoading = false;
+
+  controls.addEventListener("change", () => {
+    if (raytraceMode && pathTracer) pathTracer.updateCamera();
+  });
+
+  if (raytraceBtn) {
+    raytraceBtn.addEventListener("click", async () => {
+      if (ptLoading) return;
+      if (!raytraceMode) {
+        if (!pathTracer) {
+          ptLoading = true;
+          raytraceBtn.textContent = "Loading Raytracer…";
+          try {
+            const { WebGLPathTracer } = await import("three-gpu-pathtracer");
+            pathTracer = new WebGLPathTracer(renderer);
+            pathTracer.renderDelay = 120;
+            pathTracer.fadeDuration = 350;
+            pathTracer.tiles.set(2, 2);
+            pathTracer.bounces = 4;
+            water.visible = false;
+            ptWater.visible = true;
+            pathTracer.setScene(scene, camera);
+          } catch (err) {
+            console.warn("WebGLPathTracer unavailable:", err);
+            if (hudBox) hudBox.textContent = "Raytrace Mode requires WebGL2 GPU support — using 60 FPS WebGL view.";
+            raytraceBtn.textContent = "Raytrace Mode";
+            ptLoading = false;
+            return;
+          }
+          ptLoading = false;
+        } else {
+          water.visible = false;
+          ptWater.visible = true;
+          pathTracer.setScene(scene, camera);
+        }
+        raytraceMode = true;
+        raytraceBtn.classList.add("active");
+        raytraceBtn.textContent = "Raytrace: ON";
+        if (hudBox) hudBox.textContent = "Progressive GPU Raytracing active — pause orbiting to resolve reflections & bounce light.";
+      } else {
+        raytraceMode = false;
+        ptWater.visible = false;
+        water.visible = true;
+        raytraceBtn.classList.remove("active");
+        raytraceBtn.textContent = "Raytrace Mode";
+        if (hudBox) hudBox.textContent = "Drag to orbit · Right-drag to pan · Scroll to zoom · Click any building to inspect";
+      }
+    });
+  }
 
   const clock = new THREE.Clock();
   function animate() {
@@ -1826,21 +1990,28 @@ if (canvas && stage) {
     const dt = clock.getDelta();
     const t = clock.elapsedTime;
 
-    water.material.uniforms["time"].value += dt * 0.5;
-    sailboat.position.y = Math.sin(t * 1.4) * 0.08;
-    sailboat.rotation.z = Math.sin(t * 1.1) * 0.035;
-    raft.position.y = -0.1 + Math.cos(t * 1.2) * 0.05;
+    if (!raytraceMode) {
+      water.material.uniforms["time"].value += dt * 0.5;
+      sailboat.position.y = Math.sin(t * 1.4) * 0.08;
+      sailboat.rotation.z = Math.sin(t * 1.1) * 0.035;
+      raft.position.y = -0.1 + Math.cos(t * 1.2) * 0.05;
+    }
 
     if (camAnim) {
       camAnim.t = Math.min(1, camAnim.t + 0.035);
       const ease = 1 - Math.pow(1 - camAnim.t, 3);
       camera.position.lerpVectors(camAnim.fromPos, camAnim.toPos, ease);
       controls.target.lerpVectors(camAnim.fromTarget, camAnim.toTarget, ease);
+      if (raytraceMode && pathTracer) pathTracer.updateCamera();
       if (camAnim.t >= 1) camAnim = null;
     }
 
     controls.update();
-    renderer.render(scene, camera);
+    if (raytraceMode && pathTracer) {
+      pathTracer.renderSample();
+    } else {
+      renderer.render(scene, camera);
+    }
   }
   animate();
 }

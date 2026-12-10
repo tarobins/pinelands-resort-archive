@@ -7,7 +7,9 @@
       "README.md",
       ".git/**",
       "**/.*",
-      "render_cycles.py"
+      "render_cycles.py",
+      "render_muskoka_pine.py",
+      "muskoka_trees.py"
     ]
   }
 }

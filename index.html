@@ -93,6 +93,7 @@
           <button class="filter-btn active" data-light="day">Summer Noon</button>
           <button class="filter-btn" data-light="sunset">Golden Hour</button>
           <button class="filter-btn" data-light="twilight">Muskoka Twilight</button>
+          <button class="filter-btn" id="raytraceToggleBtn" title="Toggle live GPU progressive path tracing">Raytrace Mode</button>
           <button class="btn btn-primary btn-sm" id="exportGlbBtn">Download 3D (.glb)</button>
         </div>
       </div>
@@ -281,12 +282,14 @@
     {
       "imports": {
         "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+        "three-gpu-pathtracer": "https://cdn.jsdelivr.net/npm/three-gpu-pathtracer@0.0.23/build/index.module.js",
+        "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.8.3/build/index.module.js"
       }
     }
   </script>
   <script src="app.js?v=8"></script>
-  <script type="module" src="grounds3d.js?v=9"></script>
+  <script type="module" src="grounds3d.js?v=10"></script>
   <script type="module" src="analytics.js?v=3"></script>
 </body>
 </html>
