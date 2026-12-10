@@ -733,10 +733,10 @@ if (canvas && stage) {
       resortRoot.add(seg);
     }
   }
-  // Narrow pale-gravel resort road sweeping from west past the boathouse, above the clay tennis court, and in front of the Main Lodge
-  addCurvedPath([[26, -23], [11, -21], [-3, -19], [-17, -14], [-31, -6], [-42, 2], [-42, 10]], 1.45);
-  // Western drive past Boathouse & Cedar Terrace up the northwest hillside to Tennis & Pool
-  addCurvedPath([[-43, 2], [-42, -9], [-46, -24], [-54, -42]], 1.55);
+  // Narrow pale-gravel resort road sweeping from the dock cleanly east of #2/#3, across the upper lawn above the clay tennis court, and in front of the Main Lodge
+  addCurvedPath([[26, -23], [11, -21], [-3, -19], [-17, -14], [-28, -9], [-36, -3], [-39, 4], [-42, 10]], 1.45);
+  // Western drive branching uphill cleanly between the western cottages toward #8 Tennis & #9 Pool
+  addCurvedPath([[-36, -3], [-35, -14], [-39, -24], [-48, -36], [-55, -43]], 1.50);
 
   // Canadian Shield Granite Outcrops
   [
@@ -1518,10 +1518,10 @@ if (canvas && stage) {
     resortRoot.add(cot);
   }
 
-  addMuskokaCottage(-40, -18, 0.45, "#4 Maple Cottage", "Cozy gabled cabin tucked into the pines uphill from #3 Cedar Terrace.");
-  addMuskokaCottage(-44, -26, 0.35, "#5 Hemlock Cottage", "Classic Muskoka cabin tucked in the western pine grove.");
-  addMuskokaCottage(-37, -27, 0.25, "#6 Birch Cottage", "Single-storey gabled cabin overlooking the western drive and #7 Parking.");
-  addMuskokaCottage(-31, -13, 0.12, "#12 Oak Cottage", "Gabled cottage beside the western pine edge overlooking the central lawn.");
+  addMuskokaCottage(-44, -18, 0.72, "#4 Maple Cottage", "Cozy gabled cabin tucked into the pines west of the drive, facing the road.");
+  addMuskokaCottage(-46, -27, 0.68, "#5 Hemlock Cottage", "Classic Muskoka cabin tucked in the western pine grove along the drive.");
+  addMuskokaCottage(-34, -29, -0.35, "#6 Birch Cottage", "Single-storey gabled cabin east of the western drive overlooking the lawn.");
+  addMuskokaCottage(-30, -14, 0.35, "#12 Oak Cottage", "Gabled cottage beside the sweeping gravel road overlooking the central lawn.");
   addMuskokaCottage(-64, -64, 0.2, "#10 Magnolia Cottage", "Upper pine-grove cottage just north of #9 Heated Outdoor Pool.");
   addMuskokaCottage(-54, -66, 0.1, "#11 Honeysuckle Cottage", "Northernmost hillside cottage above the outdoor pool.");
 
