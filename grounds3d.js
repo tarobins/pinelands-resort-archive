@@ -203,9 +203,14 @@ if (canvas && stage) {
         ctx.fill();
       }
     }
-    const tex = new THREE.CanvasTexture(c);
+    const raw = ctx.getImageData(0, 0, 1024, 512);
+    const tex = new THREE.DataTexture(new Uint8Array(raw.data), 1024, 512, THREE.RGBAFormat);
+    tex.flipY = true;
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.mapping = THREE.EquirectangularReflectionMapping;
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
     return tex;
   }
 
@@ -1953,19 +1958,22 @@ if (canvas && stage) {
             pathTracer.fadeDuration = 350;
             pathTracer.tiles.set(2, 2);
             pathTracer.bounces = 4;
-            water.visible = false;
+            scene.remove(water);
             ptWater.visible = true;
             pathTracer.setScene(scene, camera);
           } catch (err) {
             console.warn("WebGLPathTracer unavailable:", err);
-            if (hudBox) hudBox.textContent = "Raytrace Mode requires WebGL2 GPU support — using 60 FPS WebGL view.";
+            if (!water.parent) scene.add(water);
+            ptWater.visible = false;
+            const msg = err && (err.stack || err.message) ? String(err.stack || err.message).split("\n").slice(0, 2).join(" | ") : String(err);
+            if (hudBox) hudBox.textContent = `Raytrace Mode unavailable (${msg}) — using 60 FPS WebGL view.`;
             raytraceBtn.textContent = "Raytrace Mode";
             ptLoading = false;
             return;
           }
           ptLoading = false;
         } else {
-          water.visible = false;
+          scene.remove(water);
           ptWater.visible = true;
           pathTracer.setScene(scene, camera);
         }
@@ -1976,7 +1984,7 @@ if (canvas && stage) {
       } else {
         raytraceMode = false;
         ptWater.visible = false;
-        water.visible = true;
+        if (!water.parent) scene.add(water);
         raytraceBtn.classList.remove("active");
         raytraceBtn.textContent = "Raytrace Mode";
         if (hudBox) hudBox.textContent = "Drag to orbit · Right-drag to pan · Scroll to zoom · Click any building to inspect";
