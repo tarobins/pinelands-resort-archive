@@ -778,9 +778,15 @@ if (canvas && stage) {
         ctx.fillRect(i * w, 0, 2, s);
       }
     },
-    1,
+    2,
     5
   );
+  const texDockTPlanks = texDockPlanks.clone();
+  texDockTPlanks.center.set(0.5, 0.5);
+  texDockTPlanks.rotation = Math.PI / 2;
+  texDockTPlanks.repeat.set(2, 4.5);
+  texDockTPlanks.needsUpdate = true;
+
   // Perspective-rectified photo crop of the real weathered dock planks from fb-22-dock-motorboats-tower.jpg
   {
     const dockImg = new Image();
@@ -792,16 +798,15 @@ if (canvas && stage) {
       const halfH = s / 2;
       const iw = dockImg.width;
       const ih = dockImg.height;
-      // Sample clean unobstructed plank region (y=0.71..0.83 from top, x=0.26..0.62)
-      // Rectify slight perspective convergence strip-by-strip so planks run straight along the pier
-      const strips = 32;
+      // Sample the straightest center-left plank band (y=0.71..0.83, x=0.36..0.54)
+      // so planks stay crisp and non-wavy when tiled across both the pier and T-head
+      const strips = 48;
       for (let i = 0; i < strips; i++) {
         const t = i / strips;
         const sy = ih * (0.71 + t * 0.12);
         const sh = Math.max(1, (ih * 0.12) / strips);
-        // Top of crop (t=0) is slightly narrower in perspective than bottom (t=1)
-        const sx = iw * (0.295 - t * 0.035);
-        const sw = iw * (0.31 + t * 0.065);
+        const sx = iw * (0.375 - t * 0.015);
+        const sw = iw * (0.165 + t * 0.032);
         const dy = t * halfH;
         const dh = halfH / strips + 1;
         ctx.drawImage(dockImg, sx, sy, sw, sh, 0, dy, s, dh);
@@ -813,12 +818,19 @@ if (canvas && stage) {
       ctx.drawImage(c, 0, 0, s, halfH, 0, 0, s, halfH);
       ctx.restore();
       texDockPlanks.needsUpdate = true;
+      texDockTPlanks.needsUpdate = true;
     };
     dockImg.src = "images/fb/fb-22-dock-motorboats-tower.jpg";
   }
   const matDockPlank = new THREE.MeshStandardMaterial({
     map: texDockPlanks,
     bumpMap: texDockPlanks,
+    bumpScale: 0.04,
+    roughness: 0.88,
+  });
+  const matDockTPlank = new THREE.MeshStandardMaterial({
+    map: texDockTPlanks,
+    bumpMap: texDockTPlanks,
     bumpScale: 0.04,
     roughness: 0.88,
   });
@@ -832,7 +844,7 @@ if (canvas && stage) {
   mainPier.receiveShadow = true;
   dockGroup.add(mainPier);
 
-  const dockT = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.32, 3.8), matDockPlank);
+  const dockT = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.32, 3.8), matDockTPlank);
   dockT.position.set(-42, 0.44, pierStartZ + pierLen);
   dockT.castShadow = true;
   dockT.receiveShadow = true;
