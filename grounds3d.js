@@ -1002,12 +1002,12 @@ if (canvas && stage) {
   westWingRoof.position.set(-14.2, 5.9, 0.2);
   lodge.add(westWingRoof);
 
-  // 4 Signature Mansard Towers + Dormers
+  // 4 Signature Mansard Towers + Dormers (raised cleanly above the main roof slope as in pinelands-main-lodge.jpg)
   [
-    { x: -9.8, z: 3.4, w: 3.3, h: 7.4, capH: 2.5 },
-    { x: -2.6, z: 3.8, w: 3.6, h: 8.6, capH: 2.8 },
-    { x: 4.0, z: 3.5, w: 3.4, h: 7.7, capH: 2.5 },
-    { x: 10.6, z: 3.4, w: 3.3, h: 7.2, capH: 2.4 },
+    { x: -9.8, z: 3.6, w: 3.3, h: 8.8, capH: 2.7 },
+    { x: -2.6, z: 4.0, w: 3.6, h: 10.2, capH: 3.1 },
+    { x: 4.0, z: 3.7, w: 3.4, h: 9.2, capH: 2.8 },
+    { x: 10.6, z: 3.6, w: 3.3, h: 8.6, capH: 2.6 },
   ].forEach(({ x, z, w, h, capH }) => {
     const shaft = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), matWhiteWall);
     shaft.position.set(x, 1.3 + h / 2, z);
@@ -1030,15 +1030,16 @@ if (canvas && stage) {
     lodge.add(dormerGlass);
   });
 
+  // 4 Smaller Gable Roof Dormers (windows 2, 3, 6, and 7 — raised cleanly out of the roof slope)
   [-6.8, -5.0, 6.4, 8.4].forEach((dx) => {
-    const dBox = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.25, 1.2), matTrim);
-    dBox.position.set(dx, 8.5, 3.6);
+    const dBox = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.35, 1.6), matTrim);
+    dBox.position.set(dx, 9.45, 3.9);
     lodge.add(dBox);
-    const dRoof = makeGableRoof(1.3, 0.6, 1.4, matRedRoof);
-    dRoof.position.set(dx, 9.1, 3.6);
+    const dRoof = makeGableRoof(1.4, 0.7, 1.85, matRedRoof);
+    dRoof.position.set(dx, 10.12, 3.9);
     lodge.add(dRoof);
-    const dWin = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.9, 0.1), matWindow);
-    dWin.position.set(dx, 8.5, 4.21);
+    const dWin = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.95, 0.1), matWindow);
+    dWin.position.set(dx, 9.45, 4.71);
     lodge.add(dWin);
   });
 
