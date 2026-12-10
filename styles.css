@@ -1159,8 +1159,88 @@ h2 {
   color: var(--muted);
 }
 
+/* Cycles Raytraced Renders Strip */
+.cycles-renders-strip {
+  margin-top: 1.25rem;
+  padding: 1rem 1.15rem;
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.cycles-renders-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
+}
+
+.cycles-renders-header h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--pine-dark);
+}
+
+.cycles-renders-header span {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.cycles-renders-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.cycles-card {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  padding: 0;
+  background: var(--cream);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.cycles-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--brass);
+}
+
+.cycles-card img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  display: block;
+}
+
+.cycles-card-meta {
+  padding: 0.55rem 0.75rem;
+  font-size: 0.82rem;
+  color: var(--pine-dark);
+}
+
+.cycles-card-meta strong {
+  display: block;
+  font-size: 0.86rem;
+}
+
+.cycles-card-meta span {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
 /* Responsive */
 @media (max-width: 960px) {
+  .cycles-renders-grid {
+    grid-template-columns: 1fr;
+  }
   .hero-grid,
   .hero-3d-header,
   .help-banner,

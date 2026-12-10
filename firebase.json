@@ -6,7 +6,8 @@
       ".firebaserc",
       "README.md",
       ".git/**",
-      "**/.*"
+      "**/.*",
+      "render_cycles.py"
     ]
   }
 }
