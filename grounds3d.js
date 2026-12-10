@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { Water } from "three/addons/objects/Water.js";
 
 const canvas = document.getElementById("pinelands3dCanvas");
@@ -1629,131 +1630,82 @@ if (canvas && stage) {
   resortRoot.add(swings);
 
   // =========================================================================
-  // LUSH MUSKOKA WHITE PINES & SUGAR MAPLES (Branched + Botanical Foliage)
+  // REAL 3D MUSKOKA WHITE PINES & SUGAR MAPLES (Blender GLB + InstancedMesh)
   // =========================================================================
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x453224, roughness: 0.94 });
-  const pineMats = [0x6e9a62, 0x5c8852, 0x7ba86c].map(
-    (c) =>
-      new THREE.MeshStandardMaterial({
-        color: c,
-        map: texPineNeedleAlpha,
-        alphaTest: 0.24,
-        side: THREE.DoubleSide,
-        roughness: 0.85,
-      })
-  );
-  const pineCardGeo = new THREE.PlaneGeometry(1, 1);
-  const mapleCardGeo = new THREE.PlaneGeometry(1, 1);
+  const pineSpecs = [];
+  const mapleSpecs = [];
 
   function addLayeredPine(x, z, scale = 1, seed = 1) {
-    const tree = new THREE.Group();
-    const y = getTerrainHeight(x, z);
-    tree.position.set(x, y, z);
-
-    const trunkH = 9.4 * scale;
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11 * scale, 0.34 * scale, trunkH, 7), trunkMat);
-    trunk.position.y = trunkH / 2;
-    trunk.rotation.z = Math.sin(seed * 1.7) * 0.035;
-    trunk.castShadow = true;
-    tree.add(trunk);
-
-    const mat = pineMats[Math.abs(seed) % pineMats.length];
-    const tiers = [0.40, 0.50, 0.60, 0.70, 0.79, 0.88, 0.96];
-    tiers.forEach((wt, ti) => {
-      const u = (wt - 0.38) / 0.62;
-      const profile = (1.0 - u * 0.72) * (0.8 + 0.4 * Math.sin(Math.min(1, u * 2.1) * Math.PI * 0.5));
-      const nBranches = wt < 0.85 ? 4 : 3;
-      const baseAz = seed * 1.9 + ti * 1.1;
-      for (let b = 0; b < nBranches; b++) {
-        const az = baseAz + (b * Math.PI * 2) / nBranches + Math.sin(seed + ti + b) * 0.25;
-        const bLen = (1.1 + 2.3 * profile) * scale;
-        const by = wt * trunkH;
-
-        // Woody horizontal-to-upturned bough
-        const bough = new THREE.Mesh(new THREE.BoxGeometry(bLen, 0.08 * scale, 0.08 * scale), trunkMat);
-        bough.position.set(Math.cos(az) * (bLen * 0.45), by + 0.1 * scale, Math.sin(az) * (bLen * 0.45));
-        bough.rotation.y = -az;
-        bough.rotation.z = 0.08;
-        bough.castShadow = true;
-        tree.add(bough);
-
-        // Crossed feathery needle-spray cards at outer half & tip
-        [0.55, 0.92].forEach((bt) => {
-          const cx = Math.cos(az) * (bLen * bt);
-          const cz = Math.sin(az) * (bLen * bt);
-          const cy = by + bt * 0.22 * scale;
-          const sz = (1.35 + profile * 0.75) * scale;
-          for (let a = 0; a < 2; a++) {
-            const card = new THREE.Mesh(pineCardGeo, mat);
-            card.scale.set(sz, sz, 1);
-            card.position.set(cx, cy, cz);
-            card.rotation.y = -az + (a === 0 ? 0.35 : -0.35) + Math.PI / 2;
-            card.rotation.x = a === 0 ? 0.45 : -0.45;
-            card.castShadow = true;
-            tree.add(card);
-          }
-        });
-      }
+    pineSpecs.push({
+      x,
+      y: getTerrainHeight(x, z) - 0.05,
+      z,
+      scale: scale * 0.92,
+      rotY: ((seed * 2.39996) % (Math.PI * 2)),
+      variant: Math.abs(seed) % 2,
     });
-
-    // Crown leader tuft
-    for (let a = 0; a < 2; a++) {
-      const topCard = new THREE.Mesh(pineCardGeo, mat);
-      topCard.scale.set(1.65 * scale, 1.65 * scale, 1);
-      topCard.position.set(0, trunkH + 0.35 * scale, 0);
-      topCard.rotation.y = a * (Math.PI / 2) + seed;
-      topCard.castShadow = true;
-      tree.add(topCard);
-    }
-    resortRoot.add(tree);
   }
 
   function addFoliageMaple(x, z, scale = 1, tint = 0x5d9442) {
-    const tree = new THREE.Group();
-    const y = getTerrainHeight(x, z);
-    tree.position.set(x, y, z);
-
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * scale, 0.32 * scale, 3.2 * scale, 7), trunkMat);
-    trunk.position.y = 1.6 * scale;
-    trunk.castShadow = true;
-    tree.add(trunk);
-
-    const mat = new THREE.MeshStandardMaterial({
-      color: tint,
-      map: texMapleLeafAlpha,
-      alphaTest: 0.28,
-      side: THREE.DoubleSide,
-      roughness: 0.85,
+    mapleSpecs.push({
+      x,
+      y: getTerrainHeight(x, z) - 0.05,
+      z,
+      scale,
+      rotY: rand() * Math.PI * 2,
+      variant: mapleSpecs.length % 2,
+      tint,
     });
+  }
 
-    // 4 forked ascending limbs + crossed Sugar Maple leaf clusters
-    [
-      [0, 1.0, 0, 3.6],
-      [-1.1, 0.9, 0.6, 3.0],
-      [1.1, 0.95, -0.5, 3.1],
-      [0.3, 1.15, 0.8, 2.8],
-      [-0.4, 1.1, -0.9, 2.8],
-    ].forEach(([lx, ly, lz, size], idx) => {
-      const limbLen = Math.hypot(lx, ly + 1.5, lz) * scale;
-      const limb = new THREE.Mesh(new THREE.CylinderGeometry(0.06 * scale, 0.11 * scale, limbLen, 5), trunkMat);
-      limb.position.set(lx * 0.55 * scale, (2.7 + ly * 0.7) * scale, lz * 0.55 * scale);
-      limb.rotation.z = -lx * 0.38;
-      limb.rotation.x = lz * 0.38;
-      limb.castShadow = true;
-      tree.add(limb);
-
-      for (let a = 0; a < 2; a++) {
-        const card = new THREE.Mesh(mapleCardGeo, mat);
-        card.scale.set(size * scale, size * scale, 1);
-        card.position.set(lx * 1.15 * scale, (3.9 + ly * 1.15) * scale, lz * 1.15 * scale);
-        card.rotation.y = a * (Math.PI / 2) + idx * 0.65;
-        card.rotation.x = a === 0 ? 0.25 : -0.25;
-        card.castShadow = true;
-        tree.add(card);
+  const treeLoader = new GLTFLoader();
+  treeLoader.load("models/muskoka_trees.glb", (gltf) => {
+    const byName = {};
+    gltf.scene.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.material.side = THREE.DoubleSide;
+        byName[obj.name] = obj;
       }
     });
-    resortRoot.add(tree);
-  }
+
+    const dummy = new THREE.Object3D();
+    const buildInstanced = (meshName, specs, tintable = false) => {
+      const src = byName[meshName];
+      if (!src || specs.length === 0) return;
+      const inst = new THREE.InstancedMesh(src.geometry, src.material.clone(), specs.length);
+      inst.castShadow = true;
+      inst.receiveShadow = true;
+      const col = new THREE.Color();
+      specs.forEach((sp, idx) => {
+        dummy.position.set(sp.x, sp.y, sp.z);
+        dummy.rotation.set(0, sp.rotY, 0);
+        dummy.scale.setScalar(sp.scale);
+        dummy.updateMatrix();
+        inst.setMatrixAt(idx, dummy.matrix);
+        if (tintable && sp.tint) {
+          col.setHex(sp.tint);
+          inst.setColorAt(idx, col);
+        }
+      });
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      resortRoot.add(inst);
+    };
+
+    [0, 1].forEach((v) => {
+      const pSpecs = pineSpecs.filter((s) => s.variant === v);
+      buildInstanced(`Pine${v}_Wood`, pSpecs);
+      buildInstanced(`Pine${v}_Foliage`, pSpecs);
+
+      const mSpecs = mapleSpecs.filter((s) => s.variant === v);
+      buildInstanced(`Maple${v}_Wood`, mSpecs);
+      buildInstanced(`Maple${v}_Foliage`, mSpecs, true);
+    });
+
+    if (raytraceMode && pathTracer) {
+      pathTracer.setScene(scene, camera);
+    }
+  });
 
   // Hero foreground & resort-grounds trees (clear central view corridor to Main Lodge, cluster pines on right of central lawn as in photo!)
   [

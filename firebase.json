@@ -9,7 +9,8 @@
       "**/.*",
       "render_cycles.py",
       "render_muskoka_pine.py",
-      "muskoka_trees.py"
+      "muskoka_trees.py",
+      "export_web_trees.py"
     ]
   }
 }
