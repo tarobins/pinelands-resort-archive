@@ -1607,7 +1607,7 @@ if (canvas && stage) {
     [-0.95, 0.95].forEach((sz) => {
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, legLen, 6), matRedRoof);
       leg.position.set(sx, 1.1, sz / 2);
-      leg.rotation.x = sz > 0 ? legAng : -legAng;
+      leg.rotation.x = sz > 0 ? -legAng : legAng;
       leg.castShadow = true;
       swings.add(leg);
     });
