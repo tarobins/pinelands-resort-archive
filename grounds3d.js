@@ -766,28 +766,53 @@ if (canvas && stage) {
   const texDockPlanks = makeCanvasTexture(
     512,
     (ctx, s) => {
-      ctx.fillStyle = "#8a7558";
+      ctx.fillStyle = "#928270";
       ctx.fillRect(0, 0, s, s);
-      const cols = 12;
+      const cols = 9;
       const w = s / cols;
       for (let i = 0; i < cols; i++) {
-        const shade = 122 + ((i * 29) % 28) - 14;
-        ctx.fillStyle = `rgb(${shade}, ${Math.floor(shade * 0.85)}, ${Math.floor(shade * 0.67)})`;
-        ctx.fillRect(i * w + 1, 0, w - 2, s);
-        ctx.fillStyle = "rgba(38,30,22,0.55)";
-        ctx.fillRect(i * w, 0, 2, s);
+        const shade = 138 + ((i * 23) % 24) - 12;
+        ctx.fillStyle = `rgb(${shade}, ${Math.floor(shade * 0.90)}, ${Math.floor(shade * 0.78)})`;
+        ctx.fillRect(i * w + 1.5, 0, w - 3, s);
+        ctx.fillStyle = "#261f18";
+        ctx.fillRect(i * w, 0, 2.5, s);
       }
     },
-    2,
-    5
+    1,
+    3
   );
   const texDockTPlanks = texDockPlanks.clone();
   texDockTPlanks.center.set(0.5, 0.5);
   texDockTPlanks.rotation = Math.PI / 2;
-  texDockTPlanks.repeat.set(2, 4.5);
+  texDockTPlanks.repeat.set(1, 2.6);
   texDockTPlanks.needsUpdate = true;
 
-  // Perspective-rectified photo crop of the real weathered dock planks from fb-22-dock-motorboats-tower.jpg
+  const texDockBump = makeCanvasTexture(
+    512,
+    (ctx, s) => {
+      ctx.fillStyle = "#c0c0c0";
+      ctx.fillRect(0, 0, s, s);
+      const cols = 9;
+      const w = s / cols;
+      for (let i = 0; i < cols; i++) {
+        ctx.fillStyle = "#181818";
+        ctx.fillRect(i * w, 0, 3, s);
+        const jy = ((i * 173 + 60) % (s - 40)) + 20;
+        ctx.fillRect(i * w, jy, w, 2);
+      }
+    },
+    1,
+    3,
+    false
+  );
+  const texDockTBump = texDockBump.clone();
+  texDockTBump.center.set(0.5, 0.5);
+  texDockTBump.rotation = Math.PI / 2;
+  texDockTBump.repeat.set(1, 2.6);
+  texDockTBump.needsUpdate = true;
+
+  // Sample individual clean sun-bleached planks from fb-22-dock-motorboats-tower.jpg (x=0.43..0.61, y=0.70..0.82)
+  // and lay them as 9 straight planks with crisp dark gaps & staggered butt-joints
   {
     const dockImg = new Image();
     dockImg.crossOrigin = "anonymous";
@@ -795,28 +820,45 @@ if (canvas && stage) {
       const c = texDockPlanks.image;
       const ctx = c.getContext("2d");
       const s = c.width;
-      const halfH = s / 2;
       const iw = dockImg.width;
       const ih = dockImg.height;
-      // Sample the straightest center-left plank band (y=0.71..0.83, x=0.36..0.54)
-      // so planks stay crisp and non-wavy when tiled across both the pier and T-head
-      const strips = 48;
-      for (let i = 0; i < strips; i++) {
-        const t = i / strips;
-        const sy = ih * (0.71 + t * 0.12);
-        const sh = Math.max(1, (ih * 0.12) / strips);
-        const sx = iw * (0.375 - t * 0.015);
-        const sw = iw * (0.165 + t * 0.032);
-        const dy = t * halfH;
-        const dh = halfH / strips + 1;
-        ctx.drawImage(dockImg, sx, sy, sw, sh, 0, dy, s, dh);
+      const cols = 9;
+      const pw = s / cols;
+
+      // 4 clean source plank bands in the sunlit center-right of the photo
+      const srcPlanks = [
+        [0.44, 0.70, 0.042, 0.12],
+        [0.49, 0.70, 0.042, 0.12],
+        [0.54, 0.70, 0.040, 0.12],
+        [0.41, 0.71, 0.038, 0.11],
+      ];
+
+      for (let i = 0; i < cols; i++) {
+        const [sxN, syN, swN, shN] = srcPlanks[i % srcPlanks.length];
+        const x0 = i * pw;
+        // Draw vertically mirrored pair so each plank's grain tiles seamlessly along the pier
+        ctx.drawImage(dockImg, iw * sxN, ih * syN, iw * swN, ih * shN, x0, 0, pw, s / 2);
+        ctx.save();
+        ctx.translate(x0, s);
+        ctx.scale(1, -1);
+        ctx.drawImage(dockImg, iw * sxN, ih * syN, iw * swN, ih * shN, 0, 0, pw, s / 2);
+        ctx.restore();
+
+        // Subtle per-plank sun-bleach / weathering tint variation
+        const tintAlpha = ((i * 37) % 18) / 100;
+        ctx.fillStyle = i % 2 === 0 ? `rgba(225,215,200,${tintAlpha})` : `rgba(60,50,40,${tintAlpha * 0.7})`;
+        ctx.fillRect(x0, 0, pw, s);
+
+        // Crisp dark gap between planks (signature look in fb-22-dock-motorboats-tower.jpg)
+        ctx.fillStyle = "#221b15";
+        ctx.fillRect(x0, 0, 3, s);
+
+        // Staggered horizontal plank end-joint
+        const jy = ((i * 173 + 60) % (s - 40)) + 20;
+        ctx.fillStyle = "rgba(32,25,19,0.75)";
+        ctx.fillRect(x0, jy, pw, 2);
       }
-      // Mirror vertically into bottom half for a seamless lengthwise repeat
-      ctx.save();
-      ctx.translate(0, s);
-      ctx.scale(1, -1);
-      ctx.drawImage(c, 0, 0, s, halfH, 0, 0, s, halfH);
-      ctx.restore();
+
       texDockPlanks.needsUpdate = true;
       texDockTPlanks.needsUpdate = true;
     };
@@ -824,14 +866,14 @@ if (canvas && stage) {
   }
   const matDockPlank = new THREE.MeshStandardMaterial({
     map: texDockPlanks,
-    bumpMap: texDockPlanks,
-    bumpScale: 0.04,
+    bumpMap: texDockBump,
+    bumpScale: 0.05,
     roughness: 0.88,
   });
   const matDockTPlank = new THREE.MeshStandardMaterial({
     map: texDockTPlanks,
-    bumpMap: texDockTPlanks,
-    bumpScale: 0.04,
+    bumpMap: texDockTBump,
+    bumpScale: 0.05,
     roughness: 0.88,
   });
 
