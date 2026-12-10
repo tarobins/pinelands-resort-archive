@@ -1866,6 +1866,52 @@ if (canvas && stage) {
     [-53, 2, 1.1, 0xc77e2e],
   ].forEach(([x, z, s, tint]) => addFoliageMaple(x, z, s, tint));
 
+  // Scattered Eastern White Pine cones under the pines (1 single InstancedMesh draw call)
+  {
+    const conePts = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.032, 0.03),
+      new THREE.Vector2(0.026, 0.06),
+      new THREE.Vector2(0.034, 0.095),
+      new THREE.Vector2(0.022, 0.13),
+      new THREE.Vector2(0.026, 0.155),
+      new THREE.Vector2(0.012, 0.19),
+      new THREE.Vector2(0.0, 0.21),
+    ];
+    const coneGeo = new THREE.LatheGeometry(conePts, 7);
+    const coneMat = new THREE.MeshStandardMaterial({
+      color: 0x623d22,
+      roughness: 0.88,
+    });
+    const coneTransforms = [];
+    const cDummy = new THREE.Object3D();
+    pineSpecs.forEach((p) => {
+      const count = 3 + Math.floor(rand() * 4);
+      for (let c = 0; c < count; c++) {
+        const ang = rand() * Math.PI * 2;
+        const dist = (0.7 + rand() * 2.5) * p.sx;
+        const cx = p.x + Math.cos(ang) * dist;
+        const cz = p.z + Math.sin(ang) * dist;
+        if (cz > shorelineZ(cx) - 1.2) continue;
+        const cy = getTerrainHeight(cx, cz) + 0.03;
+        cDummy.position.set(cx, cy, cz);
+        cDummy.rotation.set(Math.PI / 2 + (rand() - 0.5) * 0.25, rand() * Math.PI * 2, (rand() - 0.5) * 0.3);
+        const cs = 0.85 + rand() * 0.55;
+        cDummy.scale.set(cs, cs, cs);
+        cDummy.updateMatrix();
+        coneTransforms.push(cDummy.matrix.clone());
+      }
+    });
+    if (coneTransforms.length > 0) {
+      const coneInst = new THREE.InstancedMesh(coneGeo, coneMat, coneTransforms.length);
+      coneInst.castShadow = true;
+      coneInst.receiveShadow = true;
+      coneTransforms.forEach((m, idx) => coneInst.setMatrixAt(idx, m));
+      coneInst.instanceMatrix.needsUpdate = true;
+      resortRoot.add(coneInst);
+    }
+  }
+
   // --- Lighting & Painted Sky Environment Updater ---
   let envTexture = null;
   function applyAtmosphere(mode) {
