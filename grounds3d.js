@@ -1674,7 +1674,7 @@ if (canvas && stage) {
   for (let i = 0; i < vPos.count; i++) {
     const wx = -2 + vPos.getX(i);
     const wz = -5.5 + vPos.getZ(i);
-    vPos.setY(i, getTerrainHeight(wx, wz) + 0.03);
+    vPos.setY(i, getTerrainHeight(wx, wz) + 0.09);
   }
   vGeo.computeVertexNormals();
   const volleyCourt = new THREE.Mesh(
@@ -1685,23 +1685,22 @@ if (canvas && stage) {
       bumpScale: 0.06,
       roughness: 0.96,
       polygonOffset: true,
-      polygonOffsetFactor: -2,
+      polygonOffsetFactor: -4,
     })
   );
   volleyCourt.receiveShadow = true;
   volleyGrp.add(volleyCourt);
-  // White court boundary lines flush on the sand
-  const vLineGeo = new THREE.PlaneGeometry(8.6, 5.2, 8, 6);
-  vLineGeo.rotateX(-Math.PI / 2);
-  const vlPos = vLineGeo.attributes.position;
-  for (let i = 0; i < vlPos.count; i++) {
-    const wx = -2 + vlPos.getX(i);
-    const wz = -5.5 + vlPos.getZ(i);
-    vlPos.setY(i, getTerrainHeight(wx, wz) + 0.045);
-  }
-  const vLines = new THREE.Mesh(
-    vLineGeo,
-    new THREE.MeshStandardMaterial({ color: 0xf7f4eb, wireframe: true })
+  // Clean outer court boundary + center line flush on the sand (no wireframe grid diagonals)
+  const linePts = [
+    [-4.3, -2.6], [4.3, -2.6],
+    [4.3, -2.6], [4.3, 2.6],
+    [4.3, 2.6], [-4.3, 2.6],
+    [-4.3, 2.6], [-4.3, -2.6],
+    [0, -2.6], [0, 2.6],
+  ].map(([lx, lz]) => new THREE.Vector3(lx, getTerrainHeight(-2 + lx, -5.5 + lz) + 0.105, lz));
+  const vLines = new THREE.LineSegments(
+    new THREE.BufferGeometry().setFromPoints(linePts),
+    new THREE.LineBasicMaterial({ color: 0xf7f4eb })
   );
   volleyGrp.add(vLines);
   const vBaseY = getTerrainHeight(-2, -5.5);
