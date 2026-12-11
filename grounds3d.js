@@ -1432,8 +1432,8 @@ if (canvas && stage) {
 
   // #22 Belmont Terrace & #20 Hillside Terrace (-1.57 rad / -90° running from near east end of lodge straight toward the lake)
   const belmontGrp = addTerraceRow(
-    32,
-    -13,
+    35,
+    -10.5,
     22,
     "#22 Belmont Terrace",
     "Single-storey cedar-clad lakeside terrace with pitched red roof, picture windows, raised wooden deck, and patio tables.",
@@ -1442,13 +1442,13 @@ if (canvas && stage) {
   );
   belmontGrp.rotation.y = -1.57;
   const umbrella = new THREE.Mesh(new THREE.ConeGeometry(1.3, 0.65, 10), matYellow);
-  umbrella.position.set(28.5, getTerrainHeight(28.5, -18) + 2.1, -18);
+  umbrella.position.set(31.5, getTerrainHeight(31.5, -15.5) + 2.1, -15.5);
   umbrella.castShadow = true;
   resortRoot.add(umbrella);
 
   // #20 Hillside Terrace & #21 Treetops (parallel upslope directly east/behind Belmont Terrace)
   const hillsideGrp = new THREE.Group();
-  hillsideGrp.position.set(40, getTerrainHeight(40, -14), -14);
+  hillsideGrp.position.set(43, getTerrainHeight(43, -11.5), -11.5);
   hillsideGrp.rotation.y = -1.57;
   const hsBody = new THREE.Mesh(new THREE.BoxGeometry(24, 5.2, 5.6), [
     matDarkTimber,
@@ -1898,7 +1898,7 @@ if (canvas && stage) {
     const fz = -28 - rand() * 72;
     if (Math.abs(fx - 14) < 22 && Math.abs(fz + 28) < 13) continue;
     // Keep Belmont & Hillside (-1.57 rad) clear of trees
-    if (Math.abs(fx - 36) < 9.5 && Math.abs(fz + 13.5) < 15) continue;
+    if (Math.abs(fx - 39) < 9.5 && Math.abs(fz + 11) < 15) continue;
     if (Math.hypot(fx + 56, fz + 58) < 12) continue;
     if (Math.hypot(fx + 58, fz + 46) < 13) continue;
     if (i % 6 === 0) {
