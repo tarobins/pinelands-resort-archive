@@ -2025,6 +2025,66 @@ if (canvas && stage) {
       coneInst.instanceMatrix.needsUpdate = true;
       resortRoot.add(coneInst);
     }
+
+    // Light sprinkling of browned fallen pine needles on the ground under the pines
+    const texBrownNeedles = makeCanvasTexture(
+      128,
+      (ctx, s) => {
+        ctx.clearRect(0, 0, s, s);
+        for (let i = 0; i < 48; i++) {
+          const x = 12 + rand() * (s - 24);
+          const y = 12 + rand() * (s - 24);
+          const ang = rand() * Math.PI * 2;
+          const len = 10 + rand() * 14;
+          const r = 92 + Math.floor(rand() * 44);
+          const g = 60 + Math.floor(rand() * 32);
+          const b = 32 + Math.floor(rand() * 18);
+          ctx.strokeStyle = `rgba(${r},${g},${b},0.88)`;
+          ctx.lineWidth = 1.6 + rand() * 0.9;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+          ctx.stroke();
+        }
+      },
+      1,
+      1
+    );
+    const needleGeo = new THREE.PlaneGeometry(1.1, 1.1);
+    needleGeo.rotateX(-Math.PI / 2);
+    const needleMat = new THREE.MeshStandardMaterial({
+      map: texBrownNeedles,
+      alphaTest: 0.14,
+      roughness: 0.95,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    });
+    const needleTransforms = [];
+    pineSpecs.forEach((p) => {
+      const nCount = 5 + Math.floor(rand() * 4);
+      for (let n = 0; n < nCount; n++) {
+        const ang = rand() * Math.PI * 2;
+        const dist = (0.4 + rand() * 2.8) * p.sx;
+        const nx = p.x + Math.cos(ang) * dist;
+        const nz = p.z + Math.sin(ang) * dist;
+        if (nz > shorelineZ(nx) - 1.5) continue;
+        const ny = getTerrainHeight(nx, nz) + 0.03;
+        cDummy.position.set(nx, ny, nz);
+        cDummy.rotation.set(0, rand() * Math.PI * 2, 0);
+        const ns = 0.8 + rand() * 0.65;
+        cDummy.scale.set(ns, 1, ns);
+        cDummy.updateMatrix();
+        needleTransforms.push(cDummy.matrix.clone());
+      }
+    });
+    if (needleTransforms.length > 0) {
+      const needleInst = new THREE.InstancedMesh(needleGeo, needleMat, needleTransforms.length);
+      needleInst.receiveShadow = true;
+      needleTransforms.forEach((m, idx) => needleInst.setMatrixAt(idx, m));
+      needleInst.instanceMatrix.needsUpdate = true;
+      resortRoot.add(needleInst);
+    }
   }
 
   // --- Lighting & Painted Sky Environment Updater ---
