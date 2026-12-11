@@ -1643,7 +1643,29 @@ if (canvas && stage) {
   );
   resortRoot.add(clayTennisGrp);
 
-  // #16 Volleyball Court (with poles & net; pad height matched to highest corner so no corner clips under the sloped lawn)
+  // #16 Beach Volleyball Sand Court (with rippled sand texture, timber border, boundary lines, poles & net)
+  const texVolleySand = makeCanvasTexture(
+    512,
+    (ctx, s) => {
+      ctx.fillStyle = "#e2cfa6";
+      ctx.fillRect(0, 0, s, s);
+      // Soft wind/foot-raked sand ripples
+      for (let y = 0; y < s; y += 6) {
+        const wave = Math.sin((y / s) * Math.PI * 16) * 0.5 + 0.5;
+        ctx.fillStyle = `rgba(178,150,104,${0.12 + wave * 0.14})`;
+        ctx.fillRect(0, y, s, 3);
+      }
+      // Fine warm sand grains & tiny pebbles
+      for (let i = 0; i < 16000; i++) {
+        const px = rand() * s;
+        const py = rand() * s;
+        ctx.fillStyle = rand() > 0.45 ? "rgba(250,240,215,0.45)" : "rgba(155,126,82,0.38)";
+        ctx.fillRect(px, py, 2, 2);
+      }
+    },
+    2,
+    1.5
+  );
   const volleyGrp = new THREE.Group();
   const vMaxY = Math.max(
     getTerrainHeight(-6.75, -8.6),
@@ -1655,16 +1677,35 @@ if (canvas && stage) {
   const volleyCourt = new THREE.Mesh(
     new THREE.BoxGeometry(9.5, 0.42, 6.2),
     new THREE.MeshStandardMaterial({
-      map: texSand,
-      bumpMap: texSand,
-      bumpScale: 0.03,
-      color: 0xf4ead6,
-      roughness: 0.94,
+      map: texVolleySand,
+      bumpMap: texVolleySand,
+      bumpScale: 0.06,
+      roughness: 0.96,
     })
   );
   volleyCourt.position.y = -0.14;
   volleyCourt.receiveShadow = true;
   volleyGrp.add(volleyCourt);
+  // Low cedar timber sand-pit border
+  [
+    [0, -3.12, 9.7, 0.14],
+    [0, 3.12, 9.7, 0.14],
+    [-4.78, 0, 0.14, 6.38],
+    [4.78, 0, 0.14, 6.38],
+  ].forEach(([bx, bz, bw, bd]) => {
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.24, bd), matDarkTimber);
+    curb.position.set(bx, 0.0, bz);
+    curb.castShadow = true;
+    curb.receiveShadow = true;
+    volleyGrp.add(curb);
+  });
+  // White court boundary tape on the sand
+  const vLines = new THREE.Mesh(
+    new THREE.BoxGeometry(8.6, 0.02, 5.2),
+    new THREE.MeshStandardMaterial({ color: 0xf7f4eb, wireframe: true })
+  );
+  vLines.position.y = 0.08;
+  volleyGrp.add(vLines);
   [-3.2, 3.2].forEach((vz) => {
     const vPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 6), matTrim);
     vPole.position.set(0, 1.1, vz);
