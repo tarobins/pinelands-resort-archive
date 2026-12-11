@@ -104,24 +104,44 @@ def add_3d_needle_tuft(bm, origin, dir_v, scale=1.0, rng=None):
         bm.faces.new((v0, v1, v2))
 
 
+def add_root_flare(wood_bm, base_pt, n_roots, rng, radius_scale=1.0):
+    """Add organic radiating surface roots that anchor the trunk into sloped ground."""
+    base_az = rng.uniform(0, 2 * math.pi)
+    for r_i in range(n_roots):
+        ang = base_az + (2 * math.pi * r_i / n_roots) + rng.uniform(-0.28, 0.28)
+        r_dir = Vector((math.cos(ang), math.sin(ang), 0.0))
+        r_len = rng.uniform(0.75, 1.15) * radius_scale
+        pts = [
+            base_pt + Vector((0, 0, 0.36 * radius_scale)) + r_dir * (0.12 * radius_scale),
+            base_pt + Vector((0, 0, 0.10 * radius_scale)) + r_dir * (r_len * 0.48),
+            base_pt + Vector((0, 0, -0.02)) + r_dir * (r_len * 0.82),
+            base_pt + Vector((0, 0, -0.18)) + r_dir * r_len,
+        ]
+        add_tapered_tube(wood_bm, pts, [0.14 * radius_scale, 0.095 * radius_scale, 0.055 * radius_scale, 0.022], rings=5, cap_end=True)
+
+
 def build_web_pine(name, seed, height, foliage_mat):
     rng = random.Random(seed)
     wood_bm = bmesh.new()
     foliage_bm = bmesh.new()
-    uv_layer = foliage_bm.loops.layers.uv.verify()
 
-    # Trunk with slight S-curve
-    t_pts, t_rads = [], []
+    # Trunk with buried root-flare collar + slight S-curve
+    t_pts, t_rads = [
+        Vector((math.sin(seed) * 0.14, math.cos(seed) * 0.12, -0.22)),
+        Vector((math.sin(seed) * 0.14, math.cos(seed) * 0.12, 0.02)),
+        Vector((math.sin(seed) * 0.14, math.cos(seed) * 0.12, 0.42)),
+    ], [0.54, 0.44, 0.30]
     lean_x, lean_y = rng.uniform(-0.25, 0.28), rng.uniform(-0.22, 0.22)
-    for i in range(10):
+    for i in range(1, 10):
         t = i / 9.0
         t_pts.append(Vector((
             math.sin(t * 2.4 + seed) * 0.14 + lean_x * (t ** 1.4),
             math.cos(t * 2.0 + seed) * 0.12 + lean_y * (t ** 1.4),
             t * height,
         )))
-        t_rads.append(max(0.03, (0.34 if t == 0 else 0.26 * ((1.0 - t * 0.88) ** 0.85))))
-    add_tapered_tube(wood_bm, t_pts, t_rads, rings=7, cap_end=True)
+        t_rads.append(max(0.03, 0.26 * ((1.0 - t * 0.88) ** 0.85)))
+    add_tapered_tube(wood_bm, t_pts, t_rads, rings=9, cap_end=True)
+    add_root_flare(wood_bm, Vector((math.sin(seed) * 0.14, math.cos(seed) * 0.12, 0.0)), 5, rng, radius_scale=1.05)
 
     def trunk_at(t):
         idx = min(len(t_pts) - 2, max(0, int(t * (len(t_pts) - 1))))
@@ -228,8 +248,15 @@ def build_web_maple(name, seed, height, foliage_mat):
     uv_layer = foliage_bm.loops.layers.uv.verify()
 
     fork_z = height * 0.34
-    t_pts = [Vector((0, 0, 0)), Vector((0, 0, fork_z * 0.5)), Vector((rng.uniform(-0.1, 0.1), rng.uniform(-0.1, 0.1), fork_z))]
-    add_tapered_tube(wood_bm, t_pts, [0.30, 0.22, 0.17], rings=7, cap_end=True)
+    t_pts = [
+        Vector((0, 0, -0.22)),
+        Vector((0, 0, 0.02)),
+        Vector((0, 0, 0.45)),
+        Vector((0, 0, fork_z * 0.55)),
+        Vector((rng.uniform(-0.1, 0.1), rng.uniform(-0.1, 0.1), fork_z)),
+    ]
+    add_tapered_tube(wood_bm, t_pts, [0.52, 0.42, 0.28, 0.21, 0.17], rings=9, cap_end=True)
+    add_root_flare(wood_bm, Vector((0, 0, 0)), 5, rng, radius_scale=1.0)
 
     base_az = rng.uniform(0, 2 * math.pi)
     for l_i in range(5):
