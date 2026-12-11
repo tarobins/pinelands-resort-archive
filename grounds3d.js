@@ -1595,6 +1595,7 @@ if (canvas && stage) {
     new THREE.MeshStandardMaterial({ color: 0xf4f4f4, roughness: 0.7 })
   );
   net.position.y = 0.55;
+  net.castShadow = true;
   tennisGrp.add(net);
   tagInspectable(tennisGrp, "#8 Asphalt Tennis Courts", "Double fenced tennis courts just below the outdoor pool.");
   resortRoot.add(tennisGrp);
@@ -1619,6 +1620,7 @@ if (canvas && stage) {
     new THREE.MeshStandardMaterial({ color: 0xf4f4f4, roughness: 0.7 })
   );
   clayNet.position.y = 0.45;
+  clayNet.castShadow = true;
   clayTennisGrp.add(clayNet);
   tagInspectable(
     clayTennisGrp,
@@ -1639,6 +1641,7 @@ if (canvas && stage) {
   [-3.2, 3.2].forEach((vz) => {
     const vPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 6), matTrim);
     vPole.position.set(0, 1.1, vz);
+    vPole.castShadow = true;
     volleyGrp.add(vPole);
   });
   const vNet = new THREE.Mesh(
@@ -1646,6 +1649,7 @@ if (canvas && stage) {
     new THREE.MeshStandardMaterial({ color: 0xf4f4f4, roughness: 0.7 })
   );
   vNet.position.set(0, 1.75, 0);
+  vNet.castShadow = true;
   volleyGrp.add(vNet);
   tagInspectable(volleyGrp, "#16 Volleyball Court", "Central lawn volleyball court just below the Barco Dust clay tennis court.");
   resortRoot.add(volleyGrp);
