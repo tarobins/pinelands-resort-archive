@@ -1667,48 +1667,47 @@ if (canvas && stage) {
     1.5
   );
   const volleyGrp = new THREE.Group();
-  const vMaxY = Math.max(
-    getTerrainHeight(-6.75, -8.6),
-    getTerrainHeight(2.75, -8.6),
-    getTerrainHeight(-6.75, -2.4),
-    getTerrainHeight(2.75, -2.4)
-  );
-  volleyGrp.position.set(-2, vMaxY + 0.06, -5.5);
+  volleyGrp.position.set(-2, 0, -5.5);
+  const vGeo = new THREE.PlaneGeometry(9.5, 6.2, 16, 12);
+  vGeo.rotateX(-Math.PI / 2);
+  const vPos = vGeo.attributes.position;
+  for (let i = 0; i < vPos.count; i++) {
+    const wx = -2 + vPos.getX(i);
+    const wz = -5.5 + vPos.getZ(i);
+    vPos.setY(i, getTerrainHeight(wx, wz) + 0.03);
+  }
+  vGeo.computeVertexNormals();
   const volleyCourt = new THREE.Mesh(
-    new THREE.BoxGeometry(9.5, 0.42, 6.2),
+    vGeo,
     new THREE.MeshStandardMaterial({
       map: texVolleySand,
       bumpMap: texVolleySand,
       bumpScale: 0.06,
       roughness: 0.96,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
     })
   );
-  volleyCourt.position.y = -0.14;
   volleyCourt.receiveShadow = true;
   volleyGrp.add(volleyCourt);
-  // Low cedar timber sand-pit border
-  [
-    [0, -3.12, 9.7, 0.14],
-    [0, 3.12, 9.7, 0.14],
-    [-4.78, 0, 0.14, 6.38],
-    [4.78, 0, 0.14, 6.38],
-  ].forEach(([bx, bz, bw, bd]) => {
-    const curb = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.24, bd), matDarkTimber);
-    curb.position.set(bx, 0.0, bz);
-    curb.castShadow = true;
-    curb.receiveShadow = true;
-    volleyGrp.add(curb);
-  });
-  // White court boundary tape on the sand
+  // White court boundary lines flush on the sand
+  const vLineGeo = new THREE.PlaneGeometry(8.6, 5.2, 8, 6);
+  vLineGeo.rotateX(-Math.PI / 2);
+  const vlPos = vLineGeo.attributes.position;
+  for (let i = 0; i < vlPos.count; i++) {
+    const wx = -2 + vlPos.getX(i);
+    const wz = -5.5 + vlPos.getZ(i);
+    vlPos.setY(i, getTerrainHeight(wx, wz) + 0.045);
+  }
   const vLines = new THREE.Mesh(
-    new THREE.BoxGeometry(8.6, 0.02, 5.2),
+    vLineGeo,
     new THREE.MeshStandardMaterial({ color: 0xf7f4eb, wireframe: true })
   );
-  vLines.position.y = 0.08;
   volleyGrp.add(vLines);
+  const vBaseY = getTerrainHeight(-2, -5.5);
   [-3.2, 3.2].forEach((vz) => {
     const vPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 6), matTrim);
-    vPole.position.set(0, 1.1, vz);
+    vPole.position.set(0, getTerrainHeight(-2, -5.5 + vz) + 1.1, vz);
     vPole.castShadow = true;
     volleyGrp.add(vPole);
   });
@@ -1716,7 +1715,7 @@ if (canvas && stage) {
     new THREE.BoxGeometry(0.08, 0.75, 6.2),
     new THREE.MeshStandardMaterial({ color: 0xf4f4f4, roughness: 0.7 })
   );
-  vNet.position.set(0, 1.75, 0);
+  vNet.position.set(0, vBaseY + 1.75, 0);
   vNet.castShadow = true;
   volleyGrp.add(vNet);
   tagInspectable(volleyGrp, "#16 Volleyball Court", "Central lawn volleyball court just below the Barco Dust clay tennis court.");
