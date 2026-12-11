@@ -1614,32 +1614,115 @@ if (canvas && stage) {
   tagInspectable(tennisGrp, "#8 Asphalt Tennis Courts", "Double fenced tennis courts just below the outdoor pool.");
   resortRoot.add(tennisGrp);
 
-  // #15 Barco Dust Clay Tennis Court (directly in front-left of the Main Lodge, matching aerial photo!)
-  const clayTennisGrp = new THREE.Group();
-  clayTennisGrp.position.set(1, getTerrainHeight(1, -15) + 0.08, -15);
-  const clayPad = new THREE.Mesh(
-    new THREE.BoxGeometry(12.5, 0.16, 8.2),
-    new THREE.MeshStandardMaterial({ color: 0xba9570, roughness: 0.96 })
+  // #15 Barco Dust Red Clay Tennis Court (granular terracotta clay, regulation white lines, net posts & woven mesh net)
+  const texRedClayCourt = makeCanvasTexture(
+    512,
+    (ctx, s) => {
+      ctx.fillStyle = "#a34d36";
+      ctx.fillRect(0, 0, s, s);
+      // Subtle court-drag brushing & granular red-clay dust
+      for (let i = 0; i < 18000; i++) {
+        const px = rand() * s;
+        const py = rand() * s;
+        ctx.fillStyle = rand() > 0.5 ? "rgba(196,108,78,0.34)" : "rgba(118,48,32,0.30)";
+        ctx.fillRect(px, py, 2, 2);
+      }
+      // Slight wear along baselines
+      ctx.fillStyle = "rgba(130,55,38,0.16)";
+      ctx.fillRect(s * 0.06, s * 0.14, s * 0.08, s * 0.72);
+      ctx.fillRect(s * 0.86, s * 0.14, s * 0.08, s * 0.72);
+
+      // Regulation white court lines (court runs along X = horizontal on canvas)
+      ctx.strokeStyle = "#f4efe4";
+      ctx.lineWidth = 4;
+      const xL = s * 0.09, xR = s * 0.91, yT = s * 0.12, yB = s * 0.88;
+      const yST = s * 0.21, ySB = s * 0.79; // singles sidelines
+      const xSL = s * 0.28, xSR = s * 0.72; // service lines
+      ctx.strokeRect(xL, yT, xR - xL, yB - yT); // doubles outer
+      ctx.beginPath();
+      ctx.moveTo(xL, yST); ctx.lineTo(xR, yST); // top singles
+      ctx.moveTo(xL, ySB); ctx.lineTo(xR, ySB); // bottom singles
+      ctx.moveTo(xSL, yST); ctx.lineTo(xSL, ySB); // left service line
+      ctx.moveTo(xSR, yST); ctx.lineTo(xSR, ySB); // right service line
+      ctx.moveTo(xSL, s * 0.5); ctx.lineTo(xSR, s * 0.5); // center service line
+      ctx.moveTo(xL, s * 0.5); ctx.lineTo(xL + 10, s * 0.5); // left center mark
+      ctx.moveTo(xR - 10, s * 0.5); ctx.lineTo(xR, s * 0.5); // right center mark
+      ctx.stroke();
+    },
+    1,
+    1
   );
+  const texTennisNet = makeCanvasTexture(
+    128,
+    (ctx, s) => {
+      ctx.clearRect(0, 0, s, s);
+      // White top net-tape band
+      ctx.fillStyle = "#f4f2eb";
+      ctx.fillRect(0, 0, s, 10);
+      // Woven dark mesh grid
+      ctx.strokeStyle = "#1d221f";
+      ctx.lineWidth = 2;
+      for (let x = 0; x <= s; x += 6) {
+        ctx.beginPath();
+        ctx.moveTo(x, 10);
+        ctx.lineTo(x, s);
+        ctx.stroke();
+      }
+      for (let y = 10; y <= s; y += 6) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(s, y);
+        ctx.stroke();
+      }
+    },
+    6,
+    1
+  );
+
+  const clayTennisGrp = new THREE.Group();
+  clayTennisGrp.position.set(1, getTerrainHeight(1, -15) + 0.04, -15);
+  const matRedClaySide = new THREE.MeshStandardMaterial({ color: 0x8f432e, roughness: 0.95 });
+  const matRedClayTop = new THREE.MeshStandardMaterial({
+    map: texRedClayCourt,
+    bumpMap: texRedClayCourt,
+    bumpScale: 0.025,
+    roughness: 0.94,
+  });
+  const clayPad = new THREE.Mesh(
+    new THREE.BoxGeometry(12.5, 0.28, 8.2),
+    [matRedClaySide, matRedClaySide, matRedClayTop, matRedClaySide, matRedClaySide, matRedClaySide]
+  );
+  clayPad.position.y = -0.06;
   clayPad.receiveShadow = true;
   clayTennisGrp.add(clayPad);
-  const clayLines = new THREE.Mesh(
-    new THREE.BoxGeometry(11.0, 0.04, 6.8),
-    new THREE.MeshStandardMaterial({ color: 0xf4f0e6, wireframe: true })
-  );
-  clayLines.position.y = 0.09;
-  clayTennisGrp.add(clayLines);
+
+  // Dark green net posts + woven mesh tennis net with white top band
+  [-3.95, 3.95].forEach((pz) => {
+    const post = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.055, 0.055, 0.96, 8),
+      new THREE.MeshStandardMaterial({ color: 0x1d3324, roughness: 0.55 })
+    );
+    post.position.set(0, 0.52, pz);
+    post.castShadow = true;
+    clayTennisGrp.add(post);
+  });
   const clayNet = new THREE.Mesh(
-    new THREE.BoxGeometry(0.12, 0.75, 7.6),
-    new THREE.MeshStandardMaterial({ color: 0xf4f4f4, roughness: 0.7 })
+    new THREE.PlaneGeometry(7.9, 0.78),
+    new THREE.MeshStandardMaterial({
+      map: texTennisNet,
+      alphaTest: 0.3,
+      side: THREE.DoubleSide,
+      roughness: 0.8,
+    })
   );
-  clayNet.position.y = 0.45;
+  clayNet.rotation.y = Math.PI / 2;
+  clayNet.position.y = 0.50;
   clayNet.castShadow = true;
   clayTennisGrp.add(clayNet);
   tagInspectable(
     clayTennisGrp,
     "#15 Barco Dust Clay Tennis Court",
-    "Reddish-tan clay tennis court located directly in front and to the left of the Main Lodge."
+    "Red clay tennis court with regulation white lines and woven net directly in front and to the left of the Main Lodge."
   );
   resortRoot.add(clayTennisGrp);
 
