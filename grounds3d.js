@@ -1654,7 +1654,13 @@ if (canvas && stage) {
   volleyGrp.position.set(-2, vMaxY + 0.06, -5.5);
   const volleyCourt = new THREE.Mesh(
     new THREE.BoxGeometry(9.5, 0.42, 6.2),
-    new THREE.MeshStandardMaterial({ color: 0xc9b48a, roughness: 0.95 })
+    new THREE.MeshStandardMaterial({
+      map: texSand,
+      bumpMap: texSand,
+      bumpScale: 0.03,
+      color: 0xf4ead6,
+      roughness: 0.94,
+    })
   );
   volleyCourt.position.y = -0.14;
   volleyCourt.receiveShadow = true;
