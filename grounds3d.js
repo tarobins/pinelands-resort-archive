@@ -1643,13 +1643,20 @@ if (canvas && stage) {
   );
   resortRoot.add(clayTennisGrp);
 
-  // #16 Volleyball Court (with poles & net) + #17 Whirlpool Spa (raised wooden hot-tub deck from aerial brochure inset!)
+  // #16 Volleyball Court (with poles & net; pad height matched to highest corner so no corner clips under the sloped lawn)
   const volleyGrp = new THREE.Group();
-  volleyGrp.position.set(-2, getTerrainHeight(-2, -5.5) + 0.05, -5.5);
+  const vMaxY = Math.max(
+    getTerrainHeight(-6.75, -8.6),
+    getTerrainHeight(2.75, -8.6),
+    getTerrainHeight(-6.75, -2.4),
+    getTerrainHeight(2.75, -2.4)
+  );
+  volleyGrp.position.set(-2, vMaxY + 0.06, -5.5);
   const volleyCourt = new THREE.Mesh(
-    new THREE.BoxGeometry(9.5, 0.14, 6.2),
+    new THREE.BoxGeometry(9.5, 0.42, 6.2),
     new THREE.MeshStandardMaterial({ color: 0xc9b48a, roughness: 0.95 })
   );
+  volleyCourt.position.y = -0.14;
   volleyCourt.receiveShadow = true;
   volleyGrp.add(volleyCourt);
   [-3.2, 3.2].forEach((vz) => {
