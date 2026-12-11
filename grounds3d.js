@@ -364,19 +364,23 @@ if (canvas && stage) {
       ctx.quadraticCurveTo(s * 0.49, s * 0.52, s * 0.5, s * 0.14);
       ctx.stroke();
 
-      // 460 slender radiating 5-needle Pinus strobus fascicles (3-4px strokes survive mipmapping cleanly)
-      for (let i = 0; i < 460; i++) {
-        const t = 0.06 + rand() * 0.86;
+      // 420 long, sweeping, stringy 5-needle Pinus strobus fascicles (2x longer with gentle droop)
+      for (let i = 0; i < 420; i++) {
+        const t = 0.08 + rand() * 0.80;
         const ox = s * 0.5 + (rand() - 0.5) * 14;
-        const oy = s * (0.92 - t * 0.78);
-        const ang = -Math.PI / 2 + (rand() - 0.5) * 2.35;
-        const len = (30 + rand() * 44) * (1.0 - t * 0.25);
+        const oy = s * (0.90 - t * 0.72);
+        const ang = -Math.PI / 2 + (rand() - 0.5) * 2.25;
+        const len = (60 + rand() * 62) * (1.0 - t * 0.20);
+        const ex = Math.max(2, Math.min(s - 2, ox + Math.cos(ang) * len));
+        const ey = Math.max(2, Math.min(s - 2, oy + Math.sin(ang) * len + 12));
+        const cx = (ox + ex) * 0.5 + Math.cos(ang) * 8;
+        const cy = (oy + ey) * 0.5 - 6;
         const g = 82 + Math.floor(rand() * 75);
         ctx.strokeStyle = `rgb(${Math.floor(g * 0.40)}, ${g}, ${Math.floor(g * 0.32)})`;
-        ctx.lineWidth = 2.8 + rand() * 1.4;
+        ctx.lineWidth = 2.4 + rand() * 1.2;
         ctx.beginPath();
         ctx.moveTo(ox, oy);
-        ctx.lineTo(ox + Math.cos(ang) * len, oy + Math.sin(ang) * len);
+        ctx.quadraticCurveTo(cx, cy, ex, ey);
         ctx.stroke();
       }
     },
