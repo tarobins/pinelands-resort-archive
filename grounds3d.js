@@ -1719,6 +1719,81 @@ if (canvas && stage) {
   clayNet.position.y = 0.50;
   clayNet.castShadow = true;
   clayTennisGrp.add(clayNet);
+
+  // Dark-green chain-link perimeter fence + open gate facing the central lawn
+  const texChainLink = makeCanvasTexture(
+    64,
+    (ctx, s) => {
+      ctx.clearRect(0, 0, s, s);
+      ctx.strokeStyle = "#2b3d2f";
+      ctx.lineWidth = 2.2;
+      for (let i = -s; i < s * 2; i += 12) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i + s, s);
+        ctx.moveTo(i + s, 0);
+        ctx.lineTo(i, s);
+        ctx.stroke();
+      }
+    },
+    10,
+    4
+  );
+  const matFencePost = new THREE.MeshStandardMaterial({ color: 0x1d3324, roughness: 0.55 });
+  const matFenceMesh = new THREE.MeshStandardMaterial({
+    map: texChainLink,
+    alphaTest: 0.25,
+    side: THREE.DoubleSide,
+    roughness: 0.65,
+  });
+  const fH = 2.25;
+  const fW = 6.25;
+  const fD = 4.1;
+  const addFenceRun = (x1, z1, x2, z2) => {
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(len, fH), matFenceMesh);
+    panel.position.set((x1 + x2) / 2, fH / 2 + 0.08, (z1 + z2) / 2);
+    panel.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+    panel.castShadow = true;
+    clayTennisGrp.add(panel);
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, len, 6), matFencePost);
+    rail.position.set((x1 + x2) / 2, fH + 0.08, (z1 + z2) / 2);
+    rail.rotation.z = Math.PI / 2;
+    rail.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+    clayTennisGrp.add(rail);
+  };
+  // North, West, East, and South (split at gate x = -2.9 .. -1.5)
+  addFenceRun(-fW, -fD, fW, -fD);
+  addFenceRun(-fW, -fD, -fW, fD);
+  addFenceRun(fW, -fD, fW, fD);
+  addFenceRun(-fW, fD, -2.9, fD);
+  addFenceRun(-1.5, fD, fW, fD);
+  // Fence posts at corners, midpoints, and gate jambs
+  [
+    [-fW, -fD], [0, -fD], [fW, -fD],
+    [-fW, 0], [fW, 0],
+    [-fW, fD], [-2.9, fD], [-1.5, fD], [2.4, fD], [fW, fD],
+  ].forEach(([px, pz]) => {
+    const fp = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, fH + 0.14, 6), matFencePost);
+    fp.position.set(px, (fH + 0.14) / 2, pz);
+    fp.castShadow = true;
+    clayTennisGrp.add(fp);
+  });
+  // Swung-open gate leaf hinged at (-2.9, fD)
+  const gatePivot = new THREE.Group();
+  gatePivot.position.set(-2.9, 0.08, fD);
+  gatePivot.rotation.y = -0.95;
+  const gatePanel = new THREE.Mesh(new THREE.PlaneGeometry(1.38, fH - 0.12), matFenceMesh);
+  gatePanel.position.set(0.69, (fH - 0.12) / 2, 0);
+  gatePanel.castShadow = true;
+  gatePivot.add(gatePanel);
+  const gateTop = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.06, 0.06), matFencePost);
+  gateTop.position.set(0.7, fH - 0.12, 0);
+  gatePivot.add(gateTop);
+  const gateEdge = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, fH - 0.1, 6), matFencePost);
+  gateEdge.position.set(1.38, (fH - 0.1) / 2, 0);
+  gatePivot.add(gateEdge);
+  clayTennisGrp.add(gatePivot);
   tagInspectable(
     clayTennisGrp,
     "#15 Barco Dust Clay Tennis Court",
