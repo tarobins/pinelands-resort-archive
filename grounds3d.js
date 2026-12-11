@@ -1863,16 +1863,25 @@ if (canvas && stage) {
   volleyGrp.add(vLines);
   const vBaseY = getTerrainHeight(-2, -5.5);
   [-3.2, 3.2].forEach((vz) => {
-    const vPole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 6), matTrim);
-    vPole.position.set(0, getTerrainHeight(-2, -5.5 + vz) + 1.1, vz);
+    const vPole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.055, 0.055, 2.35, 8),
+      new THREE.MeshStandardMaterial({ color: 0x26382c, roughness: 0.55 })
+    );
+    vPole.position.set(0, getTerrainHeight(-2, -5.5 + vz) + 1.18, vz);
     vPole.castShadow = true;
     volleyGrp.add(vPole);
   });
   const vNet = new THREE.Mesh(
-    new THREE.BoxGeometry(0.08, 0.75, 6.2),
-    new THREE.MeshStandardMaterial({ color: 0xf4f4f4, roughness: 0.7 })
+    new THREE.PlaneGeometry(6.4, 0.85),
+    new THREE.MeshStandardMaterial({
+      map: texTennisNet,
+      alphaTest: 0.3,
+      side: THREE.DoubleSide,
+      roughness: 0.8,
+    })
   );
-  vNet.position.set(0, vBaseY + 1.75, 0);
+  vNet.rotation.y = Math.PI / 2;
+  vNet.position.set(0, vBaseY + 1.85, 0);
   vNet.castShadow = true;
   volleyGrp.add(vNet);
   tagInspectable(volleyGrp, "#16 Volleyball Court", "Central lawn volleyball court just below the Barco Dust clay tennis court.");
