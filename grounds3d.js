@@ -1836,6 +1836,37 @@ if (canvas && stage) {
   const pineBarkMaps = makeBarkPair(false);
   const mapleBarkMaps = makeBarkPair(true);
 
+  const breezeUniform = { value: 0 };
+  function applyBreezeShader(mat, isFoliage) {
+    mat.customProgramCacheKey = () => (isFoliage ? "breezeFoliage" : "breezeWood");
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uBreezeTime = breezeUniform;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          "#include <common>",
+          "#include <common>\nuniform float uBreezeTime;"
+        )
+        .replace(
+          "#include <begin_vertex>",
+          `#include <begin_vertex>
+          vec3 treePos = vec3(0.0);
+          #ifdef USE_INSTANCING
+            treePos = instanceMatrix[3].xyz;
+          #endif
+          float hFactor = max(0.0, position.y - 2.2) * 0.08;
+          transformed.x += sin(uBreezeTime * 1.15 + treePos.x * 0.09 + treePos.z * 0.07) * 0.045 * hFactor;
+          transformed.z += cos(uBreezeTime * 0.95 + treePos.x * 0.08 + treePos.z * 0.11) * 0.032 * hFactor;
+          ${
+            isFoliage
+              ? `float flutter = sin(uBreezeTime * 3.8 + position.x * 3.7 + position.z * 3.3 + treePos.x * 0.5) * 0.016 * clamp(position.y * 0.12, 0.0, 1.0);
+          transformed.x += flutter;
+          transformed.y += flutter * 0.55;`
+              : ""
+          }`
+        );
+    };
+  }
+
   const treeLoader = new GLTFLoader();
   treeLoader.load("models/muskoka_trees.glb", (gltf) => {
     const byName = {};
@@ -1866,6 +1897,8 @@ if (canvas && stage) {
         mat.roughness = 0.92;
         mat.needsUpdate = true;
       }
+      const isFoliage = matMode === "none" || matMode === "mapleLeaf";
+      applyBreezeShader(mat, isFoliage);
       const inst = new THREE.InstancedMesh(src.geometry, mat, specs.length);
       inst.castShadow = true;
       inst.receiveShadow = true;
@@ -2130,6 +2163,7 @@ if (canvas && stage) {
     const t = clock.elapsedTime;
 
     water.material.uniforms["time"].value += dt * 0.5;
+    breezeUniform.value = t;
     sailboat.position.y = Math.sin(t * 1.4) * 0.08;
     sailboat.rotation.z = Math.sin(t * 1.1) * 0.035;
     raft.position.y = -0.1 + Math.cos(t * 1.2) * 0.05;
