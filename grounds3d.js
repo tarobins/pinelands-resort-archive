@@ -356,32 +356,41 @@ if (canvas && stage) {
     256,
     (ctx, s) => {
       ctx.clearRect(0, 0, s, s);
-      // Slender woody twiglet
-      ctx.strokeStyle = "#4c3624";
-      ctx.lineWidth = 4;
+      // Scaled woody brown twiglet at base (like the Pinus strobus photo)
+      ctx.strokeStyle = "#5c4026";
+      ctx.lineWidth = 5.5;
       ctx.beginPath();
-      ctx.moveTo(s * 0.5, s * 0.96);
-      ctx.quadraticCurveTo(s * 0.49, s * 0.52, s * 0.5, s * 0.14);
+      ctx.moveTo(s * 0.5, s * 0.98);
+      ctx.quadraticCurveTo(s * 0.48, s * 0.70, s * 0.50, s * 0.44);
       ctx.stroke();
 
-      // 420 long, sweeping, stringy 5-needle Pinus strobus fascicles (2x longer with gentle droop)
-      for (let i = 0; i < 420; i++) {
-        const t = 0.08 + rand() * 0.80;
-        const ox = s * 0.5 + (rand() - 0.5) * 14;
-        const oy = s * (0.90 - t * 0.72);
-        const ang = -Math.PI / 2 + (rand() - 0.5) * 2.25;
-        const len = (60 + rand() * 62) * (1.0 - t * 0.20);
-        const ex = Math.max(2, Math.min(s - 2, ox + Math.cos(ang) * len));
-        const ey = Math.max(2, Math.min(s - 2, oy + Math.sin(ang) * len + 12));
-        const cx = (ox + ex) * 0.5 + Math.cos(ang) * 8;
-        const cy = (oy + ey) * 0.5 - 6;
-        const g = 82 + Math.floor(rand() * 75);
-        ctx.strokeStyle = `rgb(${Math.floor(g * 0.40)}, ${g}, ${Math.floor(g * 0.32)})`;
-        ctx.lineWidth = 2.4 + rand() * 1.2;
-        ctx.beginPath();
-        ctx.moveTo(ox, oy);
-        ctx.quadraticCurveTo(cx, cy, ex, ey);
-        ctx.stroke();
+      // 52 distinct 5-needle Pinus strobus fascicles sweeping forward in a narrow plume
+      for (let f = 0; f < 52; f++) {
+        const t = 0.04 + (f / 52) * 0.56 + (rand() - 0.5) * 0.04;
+        const nx = s * 0.5 + (rand() - 0.5) * 8;
+        const ny = s * (0.94 - t * 0.52);
+
+        // Tiny tan fascicle sheath at the twig node
+        ctx.fillStyle = "#8d6b45";
+        ctx.fillRect(nx - 2, ny - 2, 4, 4);
+
+        const baseAng = -Math.PI / 2 + (rand() - 0.5) * 0.52;
+        const bundleLen = 95 + rand() * 55;
+        for (let n = 0; n < 5; n++) {
+          const ang = baseAng + (n - 2) * 0.055 + (rand() - 0.5) * 0.04;
+          const len = bundleLen * (0.88 + rand() * 0.22);
+          const ex = Math.max(4, Math.min(s - 4, nx + Math.cos(ang) * len));
+          const ey = Math.max(3, Math.min(s - 3, ny + Math.sin(ang) * len));
+          const cx = (nx + ex) * 0.5 + (ex - nx) * 0.08;
+          const cy = (ny + ey) * 0.5 + 8;
+          const g = 96 + Math.floor(rand() * 78);
+          ctx.strokeStyle = `rgb(${Math.floor(g * 0.44)}, ${g}, ${Math.floor(g * 0.24)})`;
+          ctx.lineWidth = 2.0 + rand() * 0.9;
+          ctx.beginPath();
+          ctx.moveTo(nx, ny);
+          ctx.quadraticCurveTo(cx, cy, ex, ey);
+          ctx.stroke();
+        }
       }
     },
     1,
