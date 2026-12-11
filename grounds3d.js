@@ -1903,18 +1903,79 @@ if (canvas && stage) {
   );
   resortRoot.add(spaGrp);
 
-  // #27 Children's Playground (lower-west lawn, matching 27-point map)
+  // #27 Children's Playground — Classic 1970s Stainless-Steel & Red Tubular Playground Slide
   const playGrp = new THREE.Group();
   playGrp.position.set(-18, getTerrainHeight(-18, 1.5), 1.5);
-  const slideTower = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.1, 1.4), matDeck);
-  slideTower.position.y = 1.05;
-  slideTower.castShadow = true;
-  playGrp.add(slideTower);
-  const slideChute = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.08, 2.8), matYellow);
-  slideChute.position.set(0, 1.05, 1.6);
-  slideChute.rotation.x = 0.65;
-  playGrp.add(slideChute);
-  tagInspectable(playGrp, "#27 Children's Playground", "Lakeside playground climber and slide near the badminton & horseshoe lawn.");
+  const matSlideSteel = new THREE.MeshStandardMaterial({ color: 0xdbe2e6, metalness: 0.85, roughness: 0.22 });
+  const matSlideRed = new THREE.MeshStandardMaterial({ color: 0xc8372d, roughness: 0.45, metalness: 0.25 });
+
+  // Angled rear ladder rails + 7 rungs climbing to y=2.1
+  const ladLen = Math.hypot(1.05, 2.1);
+  const ladAng = Math.atan2(1.05, 2.1);
+  [-0.28, 0.28].forEach((lx) => {
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, ladLen, 6), matSlideRed);
+    rail.position.set(lx, 1.05, -0.525);
+    rail.rotation.x = ladAng;
+    rail.castShadow = true;
+    playGrp.add(rail);
+    // Vertical support post under top platform + safety handrail loop
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 2.65, 6), matSlideRed);
+    post.position.set(lx, 1.325, 0.05);
+    post.castShadow = true;
+    playGrp.add(post);
+    const handRail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.55), matSlideRed);
+    handRail.position.set(lx, 2.65, -0.18);
+    playGrp.add(handRail);
+  });
+  for (let r = 1; r <= 7; r++) {
+    const rt = r / 8;
+    const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.56, 6), matSlideSteel);
+    rung.rotation.z = Math.PI / 2;
+    rung.position.set(0, rt * 2.1, -1.05 + rt * 1.05);
+    rung.castShadow = true;
+    playGrp.add(rung);
+  }
+  // Small top platform
+  const topPlat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.42), matSlideSteel);
+  topPlat.position.set(0, 2.10, 0.05);
+  topPlat.castShadow = true;
+  playGrp.add(topPlat);
+
+  // Curved S-dip stainless-steel slide chute + raised red side rails
+  const chuteSegs = [
+    [0.24, 2.08, 0.65, 1.65],
+    [1.15, 1.48, 1.55, 0.65],
+    [2.15, 0.62, 1.35, 0.22],
+    [2.95, 0.34, 0.72, 0.04],
+  ];
+  let prevZ = 0.22, prevY = 2.10;
+  chuteSegs.forEach(([nz, ny]) => {
+    const dz = nz - prevZ;
+    const dy = ny - prevY;
+    const segLen = Math.hypot(dz, dy) + 0.04;
+    const segAng = -Math.atan2(dy, dz);
+    const seg = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.04, segLen), matSlideSteel);
+    seg.position.set(0, (prevY + ny) / 2, (prevZ + nz) / 2);
+    seg.rotation.x = segAng;
+    seg.castShadow = true;
+    playGrp.add(seg);
+    [-0.29, 0.29].forEach((rx) => {
+      const sRail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, segLen), matSlideRed);
+      sRail.position.set(rx, (prevY + ny) / 2 + 0.06, (prevZ + nz) / 2);
+      sRail.rotation.x = segAng;
+      sRail.castShadow = true;
+      playGrp.add(sRail);
+    });
+    prevZ = nz;
+    prevY = ny;
+  });
+  // Run-out end support leg
+  const endLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.36, 6), matSlideRed);
+  endLeg.position.set(0, 0.18, 2.85);
+  endLeg.castShadow = true;
+  playGrp.add(endLeg);
+
+  tagInspectable(playGrp, "#27 Children's Playground", "Classic 1970s stainless-steel and red tubular playground slide on the lakeside lawn.");
   resortRoot.add(playGrp);
 
   // #7 West Parking & #19 Lodge Rear Parking gravel pads (from 27-point map)
