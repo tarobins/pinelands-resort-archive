@@ -1362,14 +1362,23 @@ if (canvas && stage) {
     lodge.add(feDiag);
   });
 
-  // Green Wooden Picnic / Ping-Pong Table on Front-Left Lawn (seen in pinelands-main-lodge.jpg!)
+  // Green Wooden Picnic / Ping-Pong Table on Front-Left Grass Lawn (with 4 legs, clear of clay tennis court)
+  const pingPong = new THREE.Group();
+  pingPong.position.set(-7.5, getTerrainHeight(-7.5, -15.5), -15.5);
   const tableTop = new THREE.Mesh(
-    new THREE.BoxGeometry(2.4, 0.1, 1.3),
+    new THREE.BoxGeometry(2.4, 0.08, 1.3),
     new THREE.MeshStandardMaterial({ color: 0x2f593b, roughness: 0.85 })
   );
-  tableTop.position.set(-10.5, 0.8, 12.2);
+  tableTop.position.y = 0.76;
   tableTop.castShadow = true;
-  lodge.add(tableTop);
+  pingPong.add(tableTop);
+  [[-1.0, -0.52], [1.0, -0.52], [-1.0, 0.52], [1.0, 0.52]].forEach(([lx, lz]) => {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.76, 0.08), matDarkTimber);
+    leg.position.set(lx, 0.38, lz);
+    leg.castShadow = true;
+    pingPong.add(leg);
+  });
+  resortRoot.add(pingPong);
 
   [-5.5, 7.0].forEach((cx) => {
     const chim = new THREE.Mesh(new THREE.BoxGeometry(0.95, 3.0, 0.95), matBrick);
