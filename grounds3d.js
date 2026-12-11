@@ -396,6 +396,7 @@ if (canvas && stage) {
     1,
     1
   );
+  texPineNeedleAlpha.flipY = false;
 
   const texMapleLeafAlpha = makeCanvasTexture(
     256,
