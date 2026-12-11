@@ -734,7 +734,7 @@ if (canvas && stage) {
     }
   }
   // Narrow pale-gravel resort road sweeping from the dock cleanly east of #2/#3, across the upper lawn above the clay tennis court, and in front of the Main Lodge
-  addCurvedPath([[26, -23], [11, -21], [-3, -19], [-17, -14], [-28, -9], [-36, -3], [-39, 4], [-42, 10]], 1.45);
+  addCurvedPath([[26, -26], [11, -23], [-3, -20], [-17, -14], [-28, -9], [-36, -3], [-39, 4], [-42, 10]], 1.45);
   // Western drive branching uphill cleanly between the western cottages toward #8 Tennis & #9 Pool
   addCurvedPath([[-36, -3], [-35, -14], [-39, -24], [-48, -36], [-55, -43]], 1.50);
 
@@ -1098,7 +1098,7 @@ if (canvas && stage) {
   // #18 PINELANDS MAIN LODGE (Set back at top of sweeping lawn as in aerial photo)
   // =========================================================================
   const lodge = new THREE.Group();
-  lodge.position.set(14, getTerrainHeight(14, -28), -28);
+  lodge.position.set(14, getTerrainHeight(14, -35), -35);
   lodge.rotation.y = -0.05;
 
   function makeGableRoof(width, height, depth, material) {
@@ -1683,7 +1683,7 @@ if (canvas && stage) {
   // #7 West Parking & #19 Lodge Rear Parking gravel pads (from 27-point map)
   [
     [-33, -21, 9, 6, "#7 West Parking Area"],
-    [6, -37, 14, 6, "#19 Main Lodge Rear Parking"],
+    [6, -44, 14, 6, "#19 Main Lodge Rear Parking"],
   ].forEach(([px, pz, pw, pd, title]) => {
     const pad = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.1, pd), matPath);
     pad.position.set(px, getTerrainHeight(px, pz) + 0.05, pz);
@@ -1905,7 +1905,7 @@ if (canvas && stage) {
   for (let i = 0; i < 95; i++) {
     const fx = -115 + rand() * 230;
     const fz = -28 - rand() * 72;
-    if (Math.abs(fx - 14) < 22 && Math.abs(fz + 28) < 13) continue;
+    if (Math.abs(fx - 14) < 22 && Math.abs(fz + 35) < 13) continue;
     // Keep Belmont & Hillside (-1.57 rad) clear of trees
     if (Math.abs(fx - 39) < 9.5 && Math.abs(fz + 11) < 15) continue;
     if (Math.hypot(fx + 56, fz + 58) < 12) continue;
@@ -2027,7 +2027,7 @@ if (canvas && stage) {
   // Camera Presets calibrated to updated building positions
   const CAM_PRESETS = {
     aerial: { pos: [-18, 44, 78], target: [-2, 2.5, -18] },
-    lodge: { pos: [11, 8.2, -1], target: [13, 6.0, -24] },
+    lodge: { pos: [11, 8.8, -5], target: [13, 6.5, -31] },
     dock: { pos: [-44, 10, 56], target: [-25, 1.5, 16] },
     terraces: { pos: [31, 10, 14], target: [39, 2.8, -18] },
     pool: { pos: [-34, 26, -18], target: [-57, 2.5, -52] },
