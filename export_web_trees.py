@@ -76,32 +76,27 @@ def add_tapered_tube(bm, points, radii, rings=6, cap_end=True):
         bm.faces.new(rings_verts[-1])
 
 
-def add_3d_needle_tuft(bm, origin, dir_v, scale=1.0, rng=None):
-    """Add a compact 3D radiating pine-needle tuft (18 slender 3D needle blades = 18 tris)."""
+def add_3d_needle_tuft(bm, origin, dir_v, scale=1.0, rng=None, uv_layer=None):
+    """Add 3 small, crossed UV-mapped 3D pine-needle sprig quads anchored along the twig."""
     fwd = dir_v.normalized()
     ref = Vector((1, 0, 0)) if abs(fwd.z) > 0.9 else Vector((0, 0, 1))
     side = fwd.cross(ref).normalized()
     up = side.cross(fwd).normalized()
 
-    # 3 rings of radiating needle blades (forward/outward)
-    for k in range(16):
-        ang = (2.0 * math.pi * k / 16.0) + rng.uniform(-0.18, 0.18)
-        cone = rng.uniform(0.32, 0.95)
-        n_len = rng.uniform(0.36, 0.58) * scale
-        n_w = 0.032 * scale
-
-        radial = side * math.cos(ang) + up * math.sin(ang)
-        ndir = (fwd * math.cos(cone) + radial * math.sin(cone)).normalized()
-        nside = ndir.cross(radial)
-        if nside.length < 1e-4:
-            nside = side
-        nside.normalize()
-
-        base = origin + fwd * (rng.uniform(0.0, 0.18) * scale)
-        v0 = bm.verts.new(base - nside * n_w)
-        v1 = bm.verts.new(base + nside * n_w)
-        v2 = bm.verts.new(base + ndir * n_len + Vector((0, 0, 0.04 * scale)))
-        bm.faces.new((v0, v1, v2))
+    sz = rng.uniform(0.58, 0.78) * scale
+    for k in range(3):
+        ang = (math.pi * k / 3.0) + rng.uniform(-0.18, 0.18)
+        s_dir = side * math.cos(ang) + up * math.sin(ang)
+        u_dir = up * math.cos(ang) - side * math.sin(ang)
+        base = origin - fwd * (0.06 * scale)
+        v0 = bm.verts.new(base - s_dir * (sz * 0.45))
+        v1 = bm.verts.new(base + s_dir * (sz * 0.45))
+        v2 = bm.verts.new(base + fwd * (sz * 0.95) + s_dir * (sz * 0.45) + u_dir * (sz * 0.08))
+        v3 = bm.verts.new(base + fwd * (sz * 0.95) - s_dir * (sz * 0.45) + u_dir * (sz * 0.08))
+        f = bm.faces.new((v0, v1, v2, v3))
+        if uv_layer is not None:
+            for loop, uv in zip(f.loops, [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]):
+                loop[uv_layer].uv = uv
 
 
 def add_root_flare(wood_bm, base_pt, n_roots, rng, radius_scale=1.0):
@@ -124,6 +119,7 @@ def build_web_pine(name, seed, height, foliage_mat):
     rng = random.Random(seed)
     wood_bm = bmesh.new()
     foliage_bm = bmesh.new()
+    uv_layer = foliage_bm.loops.layers.uv.verify()
 
     # Trunk with buried root-flare collar + slight S-curve
     t_pts, t_rads = [
@@ -182,20 +178,20 @@ def build_web_pine(name, seed, height, foliage_mat):
                 p_b = b_pts[s]
                 tan = (b_pts[s] - b_pts[s - 1]).normalized()
                 side_t = tan.cross(Vector((0, 0, 1))).normalized()
-                add_3d_needle_tuft(foliage_bm, p_b, tan + Vector((0, 0, 0.2)), scale=0.95, rng=rng)
+                add_3d_needle_tuft(foliage_bm, p_b, tan + Vector((0, 0, 0.2)), scale=0.95, rng=rng, uv_layer=uv_layer)
                 for sign in (-1, 1):
                     tw_dir = (tan * 0.62 + side_t * sign * 0.74 + Vector((0, 0, 0.18))).normalized()
                     tw_end = p_b + tw_dir * (b_len * rng.uniform(0.24, 0.36))
-                    add_3d_needle_tuft(foliage_bm, p_b.lerp(tw_end, 0.55), tw_dir, scale=0.9, rng=rng)
-                    add_3d_needle_tuft(foliage_bm, tw_end, tw_dir + Vector((0, 0, 0.15)), scale=1.0, rng=rng)
+                    add_3d_needle_tuft(foliage_bm, p_b.lerp(tw_end, 0.55), tw_dir, scale=0.9, rng=rng, uv_layer=uv_layer)
+                    add_3d_needle_tuft(foliage_bm, tw_end, tw_dir + Vector((0, 0, 0.15)), scale=1.0, rng=rng, uv_layer=uv_layer)
 
             tip_dir = (b_pts[-1] - b_pts[-2]).normalized()
-            add_3d_needle_tuft(foliage_bm, b_pts[-1], tip_dir + Vector((0, 0, 0.22)), scale=1.1, rng=rng)
+            add_3d_needle_tuft(foliage_bm, b_pts[-1], tip_dir + Vector((0, 0, 0.22)), scale=1.1, rng=rng, uv_layer=uv_layer)
 
     # Top leader
     for k in range(5):
         ang = 2 * math.pi * k / 5.0
-        add_3d_needle_tuft(foliage_bm, t_pts[-1] - Vector((0, 0, 0.2)), Vector((math.cos(ang) * 0.5, math.sin(ang) * 0.5, 0.8)), scale=0.95, rng=rng)
+        add_3d_needle_tuft(foliage_bm, t_pts[-1] - Vector((0, 0, 0.2)), Vector((math.cos(ang) * 0.5, math.sin(ang) * 0.5, 0.8)), scale=0.95, rng=rng, uv_layer=uv_layer)
 
     # Note: Blender Z-up exports cleanly as Y-up in GLB!
     w_mesh = bpy.data.meshes.new(f"{name}_Wood")

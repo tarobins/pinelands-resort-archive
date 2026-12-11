@@ -356,24 +356,24 @@ if (canvas && stage) {
     256,
     (ctx, s) => {
       ctx.clearRect(0, 0, s, s);
-      // Central woody twiglet
+      // Slender woody twiglet
       ctx.strokeStyle = "#4c3624";
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(s * 0.5, s * 0.94);
+      ctx.moveTo(s * 0.5, s * 0.96);
       ctx.quadraticCurveTo(s * 0.49, s * 0.52, s * 0.5, s * 0.14);
       ctx.stroke();
 
-      // Radiating 5-needle Pinus strobus fascicles
-      for (let i = 0; i < 190; i++) {
-        const t = 0.10 + rand() * 0.82;
+      // 460 slender radiating 5-needle Pinus strobus fascicles (3-4px strokes survive mipmapping cleanly)
+      for (let i = 0; i < 460; i++) {
+        const t = 0.06 + rand() * 0.86;
         const ox = s * 0.5 + (rand() - 0.5) * 14;
-        const oy = s * (0.90 - t * 0.74);
-        const ang = -Math.PI / 2 + (rand() - 0.5) * 2.15;
-        const len = (24 + rand() * 34) * (1.0 - t * 0.25);
-        const g = 75 + Math.floor(rand() * 70);
-        ctx.strokeStyle = `rgb(${Math.floor(g * 0.42)}, ${g}, ${Math.floor(g * 0.34)})`;
-        ctx.lineWidth = 1.6 + rand() * 1.1;
+        const oy = s * (0.92 - t * 0.78);
+        const ang = -Math.PI / 2 + (rand() - 0.5) * 2.35;
+        const len = (30 + rand() * 44) * (1.0 - t * 0.25);
+        const g = 82 + Math.floor(rand() * 75);
+        ctx.strokeStyle = `rgb(${Math.floor(g * 0.40)}, ${g}, ${Math.floor(g * 0.32)})`;
+        ctx.lineWidth = 2.8 + rand() * 1.4;
         ctx.beginPath();
         ctx.moveTo(ox, oy);
         ctx.lineTo(ox + Math.cos(ang) * len, oy + Math.sin(ang) * len);
@@ -1872,7 +1872,7 @@ if (canvas && stage) {
   }
 
   const treeLoader = new GLTFLoader();
-  treeLoader.load("models/muskoka_trees.glb", (gltf) => {
+  treeLoader.load("models/muskoka_trees.glb?v=2", (gltf) => {
     const byName = {};
     gltf.scene.traverse((obj) => {
       if (obj.isMesh) {
@@ -1892,6 +1892,12 @@ if (canvas && stage) {
         mat.color.setHex(0xdff2c8);
         mat.roughness = 0.82;
         mat.needsUpdate = true;
+      } else if (matMode === "pineNeedle") {
+        mat.map = texPineNeedleAlpha;
+        mat.alphaTest = 0.08;
+        mat.color.setHex(0xc8e4b6);
+        mat.roughness = 0.80;
+        mat.needsUpdate = true;
       } else if (matMode === "pineBark" || matMode === "mapleBark") {
         const maps = matMode === "pineBark" ? pineBarkMaps : mapleBarkMaps;
         mat.map = maps.colorTex;
@@ -1901,7 +1907,7 @@ if (canvas && stage) {
         mat.roughness = 0.92;
         mat.needsUpdate = true;
       }
-      const isFoliage = matMode === "none" || matMode === "mapleLeaf";
+      const isFoliage = matMode === "pineNeedle" || matMode === "mapleLeaf";
       applyBreezeShader(mat, isFoliage);
       const inst = new THREE.InstancedMesh(src.geometry, mat, specs.length);
       inst.castShadow = true;
@@ -1920,7 +1926,7 @@ if (canvas && stage) {
     [0, 1, 2, 3].forEach((v) => {
       const pSpecs = pineSpecs.filter((s) => s.variant === v);
       buildInstanced(`Pine${v}_Wood`, pSpecs, "pineBark");
-      buildInstanced(`Pine${v}_Foliage`, pSpecs);
+      buildInstanced(`Pine${v}_Foliage`, pSpecs, "pineNeedle");
     });
     [0, 1, 2].forEach((v) => {
       const mSpecs = mapleSpecs.filter((s) => s.variant === v);
