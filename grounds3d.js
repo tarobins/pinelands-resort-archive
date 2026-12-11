@@ -1886,7 +1886,7 @@ if (canvas && stage) {
   }
 
   const treeLoader = new GLTFLoader();
-  treeLoader.load("models/muskoka_trees.glb?v=2", (gltf) => {
+  treeLoader.load("models/muskoka_trees.glb?v=3", (gltf) => {
     const byName = {};
     gltf.scene.traverse((obj) => {
       if (obj.isMesh) {

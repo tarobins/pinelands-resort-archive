@@ -182,6 +182,7 @@ def build_web_pine(name, seed, height, foliage_mat):
                 for sign in (-1, 1):
                     tw_dir = (tan * 0.62 + side_t * sign * 0.74 + Vector((0, 0, 0.18))).normalized()
                     tw_end = p_b + tw_dir * (b_len * rng.uniform(0.24, 0.36))
+                    add_tapered_tube(wood_bm, [p_b, tw_end], [b_rads[s] * 0.65, 0.014], rings=4)
                     add_3d_needle_tuft(foliage_bm, p_b.lerp(tw_end, 0.55), tw_dir, scale=0.9, rng=rng, uv_layer=uv_layer)
                     add_3d_needle_tuft(foliage_bm, tw_end, tw_dir + Vector((0, 0, 0.15)), scale=1.0, rng=rng, uv_layer=uv_layer)
 
