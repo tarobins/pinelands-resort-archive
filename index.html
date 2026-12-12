@@ -93,6 +93,8 @@
           <button class="filter-btn active" data-light="day">Summer Noon</button>
           <button class="filter-btn" data-light="sunset">Golden Hour</button>
           <button class="filter-btn" data-light="twilight">Muskoka Twilight</button>
+          <button class="btn btn-primary btn-sm" id="neuralRenderBtn" style="display:none;" title="Local RTX 4060 ControlNet Depth photorealistic render">RTX 4060 Render</button>
+          <button class="btn btn-primary btn-sm" id="geminiRenderBtn" style="display:none;" title="Gemini Flash Image photorealistic render using Pinelands reference photos">Gemini Flash Render</button>
           <button class="btn btn-primary btn-sm" id="exportGlbBtn">Download 3D (.glb)</button>
         </div>
       </div>
@@ -277,6 +279,32 @@
     </div>
   </div>
 
+  <!-- Local Neural Photorealistic Render Comparison Modal -->
+  <div id="neuralOverlay" class="neural-overlay" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="neural-backdrop" id="neuralBackdrop"></div>
+    <div class="neural-dialog">
+      <div class="neural-header">
+        <div>
+          <strong id="neuralModalTitle">RTX 4060 Neural Render (ControlNet Depth + Realistic Vision)</strong>
+          <span id="neuralTiming" class="neural-timing"></span>
+        </div>
+        <div class="neural-actions">
+          <a id="neuralDownload" class="btn btn-primary btn-sm" download="pinelands-neural-render.jpg" href="#">Download JPG</a>
+          <button type="button" class="btn btn-secondary btn-sm" id="neuralClose">Close ✕</button>
+        </div>
+      </div>
+      <div class="neural-compare-stage">
+        <img id="neuralBefore" alt="3D Model input" />
+        <img id="neuralAfter" alt="Photorealistic neural render" />
+      </div>
+      <div class="neural-slider-row">
+        <span>3D Model</span>
+        <input id="neuralCompareSlider" type="range" min="0" max="100" value="100" aria-label="Before and after comparison slider" />
+        <span>Photorealistic Render</span>
+      </div>
+    </div>
+  </div>
+
   <script type="importmap">
     {
       "imports": {
@@ -286,7 +314,7 @@
     }
   </script>
   <script src="app.js?v=8"></script>
-  <script type="module" src="grounds3d.js?v=27"></script>
+  <script type="module" src="grounds3d.js?v=33"></script>
   <script type="module" src="analytics.js?v=3"></script>
 </body>
 </html>

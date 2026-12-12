@@ -1,0 +1,4 @@
+.env
+.firebase/
+__pycache__/
+*.pyc

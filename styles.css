@@ -1159,6 +1159,90 @@ h2 {
   color: var(--muted);
 }
 
+/* Local Neural Render Comparison Modal */
+.neural-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+}
+
+.neural-overlay.open {
+  display: flex;
+}
+
+.neural-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(12, 20, 16, 0.82);
+}
+
+.neural-dialog {
+  position: relative;
+  z-index: 1;
+  width: min(960px, 95vw);
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem 1.15rem;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.45);
+}
+
+.neural-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.neural-timing {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.neural-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.neural-compare-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #111;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.neural-compare-stage img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.neural-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--pine-dark);
+}
+
+.neural-slider-row input {
+  flex: 1;
+}
+
 /* Responsive */
 @media (max-width: 960px) {
   .hero-grid,

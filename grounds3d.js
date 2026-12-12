@@ -8,6 +8,7 @@ const canvas = document.getElementById("pinelands3dCanvas");
 const stage = document.getElementById("model3dStage");
 const hudBox = document.getElementById("model3dHud");
 const exportBtn = document.getElementById("exportGlbBtn");
+const neuralBtn = document.getElementById("neuralRenderBtn");
 
 if (canvas && stage) {
   const scene = new THREE.Scene();
@@ -1722,12 +1723,12 @@ if (canvas && stage) {
 
   // Dark-green chain-link perimeter fence + open gate facing the central lawn
   const texChainLink = makeCanvasTexture(
-    64,
+    128,
     (ctx, s) => {
       ctx.clearRect(0, 0, s, s);
-      ctx.strokeStyle = "#2b3d2f";
-      ctx.lineWidth = 2.2;
-      for (let i = -s; i < s * 2; i += 12) {
+      ctx.strokeStyle = "#364a3b";
+      ctx.lineWidth = 2.0;
+      for (let i = -s; i < s * 2; i += 24) {
         ctx.beginPath();
         ctx.moveTo(i, 0);
         ctx.lineTo(i + s, s);
@@ -1742,7 +1743,7 @@ if (canvas && stage) {
   const matFencePost = new THREE.MeshStandardMaterial({ color: 0x1d3324, roughness: 0.55 });
   const matFenceMesh = new THREE.MeshStandardMaterial({
     map: texChainLink,
-    alphaTest: 0.25,
+    alphaTest: 0.32,
     side: THREE.DoubleSide,
     roughness: 0.65,
   });
@@ -1751,16 +1752,20 @@ if (canvas && stage) {
   const fD = 4.1;
   const addFenceRun = (x1, z1, x2, z2) => {
     const len = Math.hypot(x2 - x1, z2 - z1);
+    const rotY = -Math.atan2(z2 - z1, x2 - x1);
     const panel = new THREE.Mesh(new THREE.PlaneGeometry(len, fH), matFenceMesh);
     panel.position.set((x1 + x2) / 2, fH / 2 + 0.08, (z1 + z2) / 2);
-    panel.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+    panel.rotation.y = rotY;
     panel.castShadow = true;
+    panel.userData.skipDepthWall = true;
     clayTennisGrp.add(panel);
-    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, len, 6), matFencePost);
-    rail.position.set((x1 + x2) / 2, fH + 0.08, (z1 + z2) / 2);
-    rail.rotation.z = Math.PI / 2;
-    rail.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
-    clayTennisGrp.add(rail);
+    [fH + 0.08, 0.10].forEach((ry) => {
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, len, 6), matFencePost);
+      rail.position.set((x1 + x2) / 2, ry, (z1 + z2) / 2);
+      rail.rotation.z = Math.PI / 2;
+      rail.rotation.y = rotY;
+      clayTennisGrp.add(rail);
+    });
   };
   // North, West, East, and South (split at gate x = -2.9 .. -1.5)
   addFenceRun(-fW, -fD, fW, -fD);
@@ -1786,6 +1791,7 @@ if (canvas && stage) {
   const gatePanel = new THREE.Mesh(new THREE.PlaneGeometry(1.38, fH - 0.12), matFenceMesh);
   gatePanel.position.set(0.69, (fH - 0.12) / 2, 0);
   gatePanel.castShadow = true;
+  gatePanel.userData.skipDepthWall = true;
   gatePivot.add(gatePanel);
   const gateTop = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.06, 0.06), matFencePost);
   gateTop.position.set(0.7, fH - 0.12, 0);
@@ -2459,11 +2465,13 @@ if (canvas && stage) {
     if (e.detail) selectCameraPreset(e.detail);
   });
 
+  let currentLightMode = "day";
   document.querySelectorAll("[data-light]").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll("[data-light]").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
-      applyAtmosphere(btn.dataset.light);
+      currentLightMode = btn.dataset.light;
+      applyAtmosphere(currentLightMode);
     });
   });
 
@@ -2509,6 +2517,241 @@ if (canvas && stage) {
         },
         { binary: true }
       );
+    });
+  }
+
+  // --- Local RTX 4060 Neural Render (ControlNet Depth + Realistic Vision) ---
+  const depthMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uNear: { value: 10.0 },
+      uFar: { value: 250.0 },
+    },
+    vertexShader: `
+      varying float vViewZ;
+      void main() {
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vViewZ = -mvPos.z;
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: `
+      uniform float uNear;
+      uniform float uFar;
+      varying float vViewZ;
+      void main() {
+        float d = 1.0 - clamp((vViewZ - uNear) / max(1.0, uFar - uNear), 0.0, 1.0);
+        gl_FragColor = vec4(vec3(d), 1.0);
+      }
+    `,
+  });
+  function captureColorAndDepth() {
+    renderer.render(scene, camera);
+    const colorUrl = renderer.domElement.toDataURL("image/png");
+
+    const prevBg = scene.background;
+    const prevFog = scene.fog;
+    const camDist = camera.position.distanceTo(controls.target);
+    depthMat.uniforms.uNear.value = Math.max(2.0, camDist * 0.25);
+    depthMat.uniforms.uFar.value = Math.max(80.0, camDist * 2.1);
+
+    const hiddenDepthWalls = [];
+    scene.traverse((obj) => {
+      if (obj.userData && obj.userData.skipDepthWall && obj.visible) {
+        obj.visible = false;
+        hiddenDepthWalls.push(obj);
+      }
+    });
+
+    scene.background = new THREE.Color(0x000000);
+    scene.fog = null;
+    scene.overrideMaterial = depthMat;
+
+    renderer.render(scene, camera);
+    const depthUrl = renderer.domElement.toDataURL("image/png");
+
+    hiddenDepthWalls.forEach((obj) => {
+      obj.visible = true;
+    });
+    scene.overrideMaterial = null;
+    scene.background = prevBg;
+    scene.fog = prevFog;
+    renderer.render(scene, camera);
+    return { colorUrl, depthUrl };
+  }
+
+  function collectVisibleRegions() {
+    camera.updateMatrixWorld();
+    const groups = new Map();
+    const tmpBox = new THREE.Box3();
+    for (const mesh of inspectables) {
+      const title = mesh.userData && mesh.userData.title;
+      if (!title) continue;
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      tmpBox.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+      let entry = groups.get(title);
+      if (!entry) {
+        entry = tmpBox.clone();
+        groups.set(title, entry);
+      } else {
+        entry.union(tmpBox);
+      }
+    }
+    const corners = Array.from({ length: 8 }, () => new THREE.Vector3());
+    const results = [];
+    for (const [title, box] of groups.entries()) {
+      corners[0].set(box.min.x, box.min.y, box.min.z);
+      corners[1].set(box.min.x, box.min.y, box.max.z);
+      corners[2].set(box.min.x, box.max.y, box.min.z);
+      corners[3].set(box.min.x, box.max.y, box.max.z);
+      corners[4].set(box.max.x, box.min.y, box.min.z);
+      corners[5].set(box.max.x, box.min.y, box.max.z);
+      corners[6].set(box.max.x, box.max.y, box.min.z);
+      corners[7].set(box.max.x, box.max.y, box.max.z);
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      let anyInFront = false;
+      for (const c of corners) {
+        c.project(camera);
+        if (c.z >= -1 && c.z <= 1) anyInFront = true;
+        const sx = (c.x + 1) * 0.5;
+        const sy = (1 - c.y) * 0.5;
+        if (sx < minX) minX = sx;
+        if (sx > maxX) maxX = sx;
+        if (sy < minY) minY = sy;
+        if (sy > maxY) maxY = sy;
+      }
+      if (!anyInFront) continue;
+      const x0 = Math.max(0, Math.min(1, minX));
+      const y0 = Math.max(0, Math.min(1, minY));
+      const x1 = Math.max(0, Math.min(1, maxX));
+      const y1 = Math.max(0, Math.min(1, maxY));
+      const area = (x1 - x0) * (y1 - y0);
+      if (area < 0.002) continue;
+      results.push({ title, bbox: [x0, y0, x1, y1], area });
+    }
+    results.sort((a, b) => b.area - a.area);
+    return results.slice(0, 10);
+  }
+
+  const neuralOverlay = document.getElementById("neuralOverlay");
+  const neuralBefore = document.getElementById("neuralBefore");
+  const neuralAfter = document.getElementById("neuralAfter");
+  const neuralSlider = document.getElementById("neuralCompareSlider");
+  const neuralClose = document.getElementById("neuralClose");
+  const neuralBackdrop = document.getElementById("neuralBackdrop");
+
+  if (neuralSlider && neuralAfter) {
+    neuralSlider.addEventListener("input", () => {
+      const pct = 100 - Number(neuralSlider.value);
+      neuralAfter.style.clipPath = `inset(0 0 0 ${pct}%)`;
+    });
+  }
+  const closeNeural = () => {
+    if (neuralOverlay) {
+      neuralOverlay.classList.remove("open");
+      neuralOverlay.setAttribute("aria-hidden", "true");
+    }
+  };
+  if (neuralClose) neuralClose.addEventListener("click", closeNeural);
+  if (neuralBackdrop) neuralBackdrop.addEventListener("click", closeNeural);
+
+  const geminiBtn = document.getElementById("geminiRenderBtn");
+  const neuralModalTitle = document.getElementById("neuralModalTitle");
+  const showRenderResult = (titleText, data, label) => {
+    if (neuralModalTitle) neuralModalTitle.textContent = titleText;
+    if (neuralAfter) {
+      neuralAfter.src = data.image;
+      neuralAfter.style.clipPath = "inset(0 0 0 0%)";
+    }
+    const dl = document.getElementById("neuralDownload");
+    if (dl) dl.href = data.image;
+    const timing = document.getElementById("neuralTiming");
+    if (timing) {
+      const extra = data.summary ? ` · ${data.summary}` : "";
+      timing.textContent = `Rendered in ${data.elapsed}s (${data.width}×${data.height}) via ${label}${extra}`;
+    }
+    if (neuralSlider) neuralSlider.value = 100;
+    if (neuralOverlay) {
+      neuralOverlay.classList.add("open");
+      neuralOverlay.setAttribute("aria-hidden", "false");
+    }
+    if (hudBox) hudBox.textContent = `${label} complete in ${data.elapsed}s`;
+  };
+
+  if (neuralBtn || geminiBtn) {
+    // Only show when running on local server.py (stays hidden on Firebase Hosting)
+    fetch("/api/status")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((st) => {
+        if (st && st.status && neuralBtn) neuralBtn.style.display = "inline-flex";
+        if (st && st.gemini && geminiBtn) geminiBtn.style.display = "inline-flex";
+      })
+      .catch(() => {});
+  }
+
+  if (neuralBtn) {
+    neuralBtn.addEventListener("click", async () => {
+      neuralBtn.disabled = true;
+      neuralBtn.textContent = "Rendering on RTX 4060…";
+      if (hudBox) hudBox.textContent = "Capturing 3D color + depth map and running ControlNet Depth + Canny…";
+      try {
+        const { colorUrl, depthUrl } = captureColorAndDepth();
+        const regions = collectVisibleRegions();
+        if (neuralBefore) neuralBefore.src = colorUrl;
+        const res = await fetch("/api/render", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            image: colorUrl,
+            depth: depthUrl,
+            light: currentLightMode,
+            strength: 0.56,
+            seed: Math.floor(Math.random() * 100000),
+            regions,
+            is_aerial: camera.position.y > 22,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        showRenderResult("RTX 4060 Neural Render (Depth + Canny + IP-Adapter)", data, "RTX 4060");
+      } catch (err) {
+        console.error(err);
+        if (hudBox) hudBox.textContent = `Neural Render error: ${err.message}`;
+      } finally {
+        neuralBtn.disabled = false;
+        neuralBtn.textContent = "RTX 4060 Render";
+      }
+    });
+  }
+
+  if (geminiBtn) {
+    geminiBtn.addEventListener("click", async () => {
+      geminiBtn.disabled = true;
+      geminiBtn.textContent = "Rendering with Gemini…";
+      if (hudBox) hudBox.textContent = "Sending 3D view + Pinelands reference photos to Gemini Flash Image…";
+      try {
+        const { colorUrl } = captureColorAndDepth();
+        const regions = collectVisibleRegions();
+        if (neuralBefore) neuralBefore.src = colorUrl;
+        const res = await fetch("/api/gemini-render", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            image: colorUrl,
+            light: currentLightMode,
+            regions,
+            is_aerial: camera.position.y > 22,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        showRenderResult("Gemini Flash Photorealistic Render (Reference-Guided)", data, "Gemini Flash");
+      } catch (err) {
+        console.error(err);
+        if (hudBox) hudBox.textContent = `Gemini Render error: ${err.message}`;
+      } finally {
+        geminiBtn.disabled = false;
+        geminiBtn.textContent = "Gemini Flash Render";
+      }
     });
   }
 
